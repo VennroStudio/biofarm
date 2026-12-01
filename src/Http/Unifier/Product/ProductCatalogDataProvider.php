@@ -197,7 +197,7 @@ final readonly class ProductCatalogDataProvider
             'p.images',
             'p.badge',
             'p.weight',
-            'p.sku',
+            'COALESCE(ozon.sku, p.sku) AS sku',
             'p.gtin',
             'p.availability',
             'p.description',
@@ -225,6 +225,7 @@ final readonly class ProductCatalogDataProvider
         $row = $this->connection->createQueryBuilder()
             ->select(...$select)
             ->from('products', 'p')
+            ->leftJoin('p', 'ozon_catalog_products', 'ozon', 'ozon.product_id = p.id')
             ->leftJoin('p', 'categories', 'c', 'c.id = CAST(p.category_id AS UNSIGNED) AND c.deleted_at IS NULL')
             ->leftJoin('p', 'product_images', 'pi', 'pi.product_id = p.id AND pi.is_main = 1')
             ->where('p.deleted_at IS NULL')

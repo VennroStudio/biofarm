@@ -178,14 +178,14 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
             </Group>
             <Group title="SKU">
               <div className="grid gap-4 sm:grid-cols-2">
-                {text('sku', 'Артикул на сайте')}
+                {text('sku', 'Артикул продавца')}
                 <div data-field="ozon_sku">
                   <Field label="Основной SKU Ozon">
                     <input className={skuInputClass} inputMode="numeric" value={form.ozon_sku} readOnly={form.ozon_linked}
                       aria-describedby="product-ozon-sku-hint" aria-invalid={issue?.field === 'ozon_sku' || undefined}
                       onChange={event => update('ozon_sku', event.target.value)} />
                   </Field>
-                  <p id="product-ozon-sku-hint" className="mt-1 text-xs text-[#5f7580]">{form.ozon_linked ? 'Передаётся в Ozon при расчёте доставки.' : 'Для доставки через Ozon укажите SKU из карточки Ozon Seller.'}</p>
+                  <p id="product-ozon-sku-hint" className="mt-1 text-xs text-[#5f7580]">{form.ozon_linked ? 'Отображается в карточке товара и передаётся в Ozon при расчёте доставки.' : 'Для доставки через Ozon укажите SKU из карточки Ozon Seller.'}</p>
                 </div>
                 <Field label="SKU FBO · склад Ozon"><input className={skuInputClass} readOnly value={form.fbo_sku} placeholder="Нет данных" /></Field>
                 <Field label="SKU FBS · склад продавца"><input className={skuInputClass} readOnly value={form.fbs_sku} placeholder="Нет данных" /></Field>
