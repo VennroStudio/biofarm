@@ -195,7 +195,14 @@ final readonly class OzonPickupCheckout
         ksort($allocation, SORT_NUMERIC);
         $expiresAt = gmdate('Y-m-d H:i:s', time() + 1800);
         foreach ($allocation as $id => $amounts) {
-            $stock = $this->db->fetchAssociative('SELECT stock AS FBO, fbs_stock AS FBS FROM ozon_catalog_products WHERE product_id=? FOR UPDATE', [$id]);
+            $stock = $this->db->fetchAssociative(
+                "SELECT l.stock AS FBO, l.fbs_stock AS FBS FROM ozon_catalog_products l JOIN products p ON p.id = l.product_id
+                 WHERE l.product_id = ? AND l.archived = 0 AND p.deleted_at IS NULL AND p.is_active = 1
+                   AND p.availability = 'in_stock' FOR UPDATE", [$id],
+            );
+            if ($stock === false) {
+                throw new OzonException('Товар больше недоступен. Обновите корзину.');
+            }
             $holds = $this->db->fetchAllAssociative('SELECT schema_name, quantity FROM ozon_stock_reservations
                 WHERE product_id=? AND expires_at > UTC_TIMESTAMP() FOR UPDATE', [$id]);
             foreach ($holds as $hold) {

@@ -82,7 +82,7 @@ final readonly class ProductFacetSyncer
 
         if ($groupId !== null && $isMainInGroup !== null) {
             if ($isMainInGroup) {
-                $this->connection->update('product_groups', ['main_product_id' => $productId], ['id' => $groupId]);
+                $this->connection->update('product_groups', ['main_product_id' => $productId, 'awaiting_main' => 0], ['id' => $groupId]);
             } else {
                 $this->clearMainProduct($groupId, $productId);
             }

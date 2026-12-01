@@ -25,6 +25,9 @@ class ProductGroup
     #[ORM\Column(name: 'main_product_id', type: Types::INTEGER, nullable: true)]
     private(set) ?int $mainProductId = null;
 
+    #[ORM\Column(name: 'awaiting_main', type: Types::BOOLEAN, options: ['default' => false])]
+    private(set) bool $awaitingMain = false;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private(set) DateTimeImmutable $createdAt;
 

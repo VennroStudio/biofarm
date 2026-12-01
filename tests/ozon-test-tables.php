@@ -6,15 +6,20 @@ use Doctrine\DBAL\Connection;
 
 function createOzonTestTables(Connection $db, array $tables): void
 {
-    if (getenv('APP_ENV') !== 'dev' || $db->getDatabase() !== 'biofarm'
-        || ($db->getParams()['host'] ?? null) !== 'host.docker.internal' || (int)$db->getParams()['port'] !== 20001) {
+    $host = $db->getParams()['host'] ?? null;
+    $port = (int) $db->getParams()['port'];
+    $local = $db->getDatabase() === 'biofarm_local' && $host === 'mariadb-container' && $port === 3306;
+    $test = $db->getDatabase() === 'biofarm' && $host === 'host.docker.internal' && $port === 20001;
+    if (getenv('APP_ENV') !== 'dev' || (!$local && !$test)) {
         throw new RuntimeException('Run this test from local Docker with the Biofarm test-server database.');
     }
 
     foreach ($tables as $table) {
         $ddl = $db->fetchNumeric('SHOW CREATE TABLE ' . $table)[1];
         // InnoDB temporary tables cannot have foreign keys.
-        $ddl = preg_replace('/,\n  CONSTRAINT [^\n]+/', '', $ddl);
+        $ddl = preg_replace('/^\s*CONSTRAINT .*FOREIGN KEY.*$\n?/m', '', $ddl);
+        $ddl = preg_replace('/,\n\)/', "\n)", $ddl);
+        $ddl = preg_replace('/ AUTO_INCREMENT=\d+/', '', $ddl);
         $db->executeStatement(str_replace('CREATE TABLE ', 'CREATE TEMPORARY TABLE ', $ddl));
     }
 }

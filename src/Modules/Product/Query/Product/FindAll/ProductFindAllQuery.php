@@ -19,6 +19,8 @@ final class ProductFindAllQuery
 
     public bool $includeInactive = false;
 
+    public bool $includeArchived = false;
+
     public ?string $search = null;
 
     public function getOffset(): int

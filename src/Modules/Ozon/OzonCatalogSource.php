@@ -33,17 +33,22 @@ final readonly class OzonCatalogSource
             $archived = $list[$id];
             $description = '';
             if (!$archived && !OzonProduct::archived($detail)) {
-                $reply = $this->api->seller('/v1/product/info/description', $token, ['product_id' => $id]);
-                $result = $reply['result'] ?? null;
-                if (OzonProduct::positiveId($result['id'] ?? null) !== (string) $id
-                    || !is_string($result['description'] ?? null)) {
-                    throw new OzonException('Ozon не вернул описание для одной из карточек.');
-                }
-                $description = $result['description'];
+                $description = $this->description($token, (int) $id);
             }
             $products[$id] = OzonProduct::fromOzon($detail, $description, $archived, $warehouses[$id] ?? []);
         }
         return $products;
+    }
+
+    private function description(string $token, int $id): string
+    {
+        $reply = $this->api->seller('/v1/product/info/description', $token, ['product_id' => $id]);
+        $result = $reply['result'] ?? null;
+        if (OzonProduct::positiveId($result['id'] ?? null) !== (string) $id
+            || !is_string($result['description'] ?? null)) {
+            throw new OzonException('Ozon не вернул описание для одной из карточек.');
+        }
+        return $result['description'];
     }
 
     /** @return array<int, array> */
@@ -74,10 +79,39 @@ final readonly class OzonCatalogSource
         return $rows;
     }
 
-    public function stockSnapshot(string $token, array $ids): array
+    /** Hourly reads discover new selling IDs. A stock webhook only refreshes its selected cards. */
+    public function stockSnapshot(string $token, array $ids, ?array $knownIds = null): array
     {
-        $details = $this->details($token, $ids);
-        return [$details, $this->warehouses($token, $details)];
+        $newIds = $selling = $removed = $absent = [];
+        if ($knownIds !== null) {
+            $selling = $this->listing($token, 'IN_SALE');
+            $removed = $this->listing($token, 'REMOVED_FROM_SALE');
+            if (array_intersect_key($selling, $removed)) {
+                throw new OzonException('Статус продажи изменился во время сверки Ozon.');
+            }
+            $newIds = array_diff(array_keys($selling), $knownIds);
+            $ids = array_unique([...$ids, ...$newIds]);
+        }
+        $details = $this->details($token, $ids, allowMissing: $knownIds !== null);
+        $missing = array_diff($ids, array_keys($details));
+        if ($missing !== []) {
+            // Absence from a stock event or a filtered listing cannot prove disappearance.
+            $all = $this->listing($token, 'ALL', requireTotal: true);
+            if (!$all || array_intersect($missing, array_keys($all)) || array_intersect($missing, array_keys($selling))
+                || array_intersect($missing, array_keys($removed))) {
+                throw new OzonException('Ozon вернул неполные данные каталога.');
+            }
+            $absent = $missing;
+        }
+        $warehouses = $this->warehouses($token, $details);
+        $new = [];
+        foreach ($newIds as $id) {
+            $detail = $details[$id];
+            if ($selling[$id] === false && !OzonProduct::withdrawn($detail)) {
+                $new[$id] = OzonProduct::fromOzon($detail, $this->description($token, (int) $id), false, $warehouses[$id] ?? []);
+            }
+        }
+        return [$details, $warehouses, $new, $selling, $removed, $absent];
     }
 
     /** Complete, paginated FBS snapshots for existing product IDs. */
@@ -87,7 +121,7 @@ final readonly class OzonCatalogSource
         foreach (array_chunk($details, 100, true) as $chunk) {
             $offers = [];
             foreach ($chunk as $id => $detail) {
-                if (OzonProduct::archived($detail)) {
+                if (OzonProduct::archived($detail) && !isset($detail['stocks']['stocks'])) {
                     continue;
                 }
                 $offer = $detail['offer_id'] ?? null;
@@ -141,7 +175,7 @@ final readonly class OzonCatalogSource
         return $warehouses;
     }
 
-    private function listing(string $token): array
+    private function listing(string $token, string $visibility = 'ALL', bool $requireTotal = false): array
     {
         $cursor = '';
         $seenCursors = [];
@@ -149,7 +183,7 @@ final readonly class OzonCatalogSource
         $total = null;
         do {
             $reply = $this->api->seller('/v3/product/list', $token, [
-                'filter' => ['visibility' => 'ALL'],
+                'filter' => ['visibility' => $visibility],
                 'last_id' => $cursor,
                 'limit' => 1000,
             ]);
@@ -182,7 +216,7 @@ final readonly class OzonCatalogSource
             $seenCursors[$next] = true;
             $cursor = $next;
         } while (true);
-        if ($total !== null && count($list) !== $total) {
+        if (($requireTotal && $total === null) || ($total !== null && count($list) !== $total)) {
             throw new OzonException('Выгружены не все страницы каталога Ozon.');
         }
         return $list;

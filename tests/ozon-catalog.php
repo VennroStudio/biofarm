@@ -41,7 +41,7 @@ $container = require dirname(__DIR__) . '/config/container.php';
 $db = $container->get(Connection::class);
 createOzonTestTables($db, [
     'site_settings', 'categories', 'products', 'product_images', 'product_group_items', 'product_groups',
-    'product_attribute_values', 'ozon_catalog_products', 'ozon_catalog_groups', 'ozon_catalog_state', 'ozon_stock_queue',
+    'material_placements', 'product_blog_posts', 'product_attribute_values', 'ozon_catalog_products', 'ozon_catalog_groups', 'ozon_catalog_state', 'ozon_stock_queue',
     'integration_credentials', 'integration_error_logs', 'users',
 ]);
 createStockTestSchema($db);
@@ -60,6 +60,7 @@ function detail(int $id, int $model, int $stock): array
     return [
         'id' => $id,
         'offer_id' => 'fixture-' . $id,
+        'statuses' => ['status_name' => 'Продаётся'],
         'name' => 'Экстракт ' . $id . ' 100 мл',
         'model_info' => ['model_id' => $model],
         'price' => '900.00',
@@ -106,6 +107,12 @@ $handler = static function (RequestInterface $request) use (&$details, &$listing
         $reply = match ($path) {
             '/v3/product/list' => (static function () use ($input, $listing, $details, &$listCalls): array {
                 ++$listCalls;
+                $visibility = $input['filter']['visibility'];
+                $listing = array_values(array_filter($listing, static fn ($id) => match ($visibility) {
+                    'IN_SALE' => !$details[$id]['is_archived'] && ($details[$id]['statuses']['status_name'] ?? '') === 'Продаётся',
+                    'REMOVED_FROM_SALE' => ($details[$id]['statuses']['status_description'] ?? '') === 'Убран из продажи',
+                    'ALL' => true,
+                }));
                 $offset = $input['last_id'] === '' ? 0 : (int) $input['last_id'];
                 $rows = array_map(static fn ($id) => ['product_id' => $id, 'archived' => $details[$id]['is_archived']], array_slice($listing, $offset, 1));
                 return ['result' => ['items' => $rows, 'total' => count($listing), 'last_id' => (string) ($offset + 1)]];
@@ -256,11 +263,13 @@ $listing[] = 903;
 $nextDay = $clock->modify('tomorrow')->setTime(3, 5);
 $before = $listCalls;
 $db->update('ozon_catalog_state', ['requested' => 1, 'error' => 'Old daily sync failed'], ['id' => 1]);
-check($sync->tick($nextDay) && $before === $listCalls, 'A completed import must ignore the previous daily schedule and a stale request.');
+check($sync->tick($nextDay) && $listCalls > $before, 'The hourly reconciliation must discover new cards.');
 check(!$sync->status()['pending'] && $sync->status()['error'] === null && $sync->status()['result'] === $result,
     'The original import result must remain visible without a stale request or error.');
-check((int) $db->fetchOne('SELECT COUNT(*) FROM ozon_catalog_products WHERE ozon_id = 903') === 0,
-    'A newly listed Ozon item must not be imported automatically.');
+check((int) $db->fetchOne('SELECT COUNT(*) FROM ozon_catalog_products WHERE ozon_id = 903') === 1,
+    'A newly listed Ozon item must be imported once.');
+$before = $listCalls;
+check(!$db->fetchOne('SELECT group_id FROM product_group_items WHERE product_id=(SELECT product_id FROM ozon_catalog_products WHERE ozon_id=903)'), 'Discovered card starts outside groups');
 check($readCard() === $manualCard && $readPhotos() === $manualPhotos, 'The worker must preserve local edits after the import.');
 
 $hook = '/webhooks/ozon/' . $secret;
@@ -307,16 +316,21 @@ check($db->fetchOne('SELECT availability FROM products WHERE id = ?', [$localId]
 check($readCard() === $manualCard && $readPhotos() === $manualPhotos, 'Stock webhooks must preserve manual prices, content, and images.');
 check(str_contains((string) $call('GET', '/catalog', 200)->getBody(), '/product/ozon-901'), 'A replenished card must return to the catalog.');
 
-$details[901]['is_archived'] = true;
+$db->update('product_groups', ['main_product_id' => $localId], ['id' => $groupId]);
+$otherId = $db->fetchOne('SELECT product_id FROM ozon_catalog_products WHERE ozon_id=902');
+$db->insert('product_group_items', ['group_id' => $groupId, 'product_id' => $otherId, 'created_at' => $now]);
+$details[901]['statuses'] = ['status_name' => 'Не продаётся', 'status_description' => 'Убран из продажи'];
 $call('POST', $hook, 200, body: $event);
-check($sync->tick($nextDay), 'An archive reported during a stock refresh must be handled as zero stock.');
-check($db->fetchOne('SELECT availability FROM products WHERE id = ?', [$localId]) === 'out_of_stock'
-    && $readCard() === $manualCard
-    && $db->fetchOne('SELECT group_id FROM product_group_items WHERE product_id = ?', [$localId]) === $groupId,
-    'An Ozon archive must leave the storefront card and its group intact.');
-$call('GET', '/product/ozon-901', 200);
-
-$details[901]['is_archived'] = false;
+check($sync->tick($nextDay), 'Withdrawal while stock remains');
+check($db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$localId]) === 'removed'
+    && !$db->fetchOne('SELECT group_id FROM product_group_items WHERE product_id=?', [$localId])
+    && (int)$db->fetchOne('SELECT main_product_id FROM product_groups WHERE id=?', [$groupId]) === (int)$otherId,
+    'Withdrawn main is detached, next available member is promoted');
+$call('GET', '/product/ozon-901', 404);
+$call('PATCH', $availabilityPath, 409, $admin, ['availability' => 'in_stock']);
+$details[901]['statuses'] = ['status_name' => 'Продаётся'];
+$call('POST', $hook, 200, body: $event);
+check($sync->tick($nextDay) && $readCard() === $manualCard && $readPhotos() === $manualPhotos, 'Restored sale preserves manual content');
 // Save through the same HTTP handlers as the admin editor.
 $details[904] = detail(904, 77, 3);
 $manual = ['slug' => 'manual-ozon', 'name' => 'Ручная карточка', 'categoryId' => 'kapsuly',
@@ -384,4 +398,45 @@ $rejectOnce = true;
 $beforeRefresh = count($oauthCalls);
 check($normal->get(OzonCatalogSync::class)->tick($nextDay->modify('+2 hours')) && count($oauthCalls) === $beforeRefresh + 1,
     'rejecting a live access token refreshes OAuth and retries the stock snapshot once');
-echo "Ozon HTTP access, OAuth, one-time catalog import, preserved local prices and content, stock transitions and retries passed.\n";
+$worker = $normal->get(OzonCatalogSync::class);
+$hour = $nextDay->modify('+3 hours');
+$newId = (int)$db->fetchOne('SELECT product_id FROM ozon_catalog_products WHERE ozon_id=903');
+$db->update('products', ['is_active' => 0], ['id' => $newId]);
+$details[903]['statuses'] = ['status_name' => 'Не продаётся', 'status_description' => 'Убран из продажи'];
+$details[903]['stocks']['stocks'][0]['present'] = 2; // Both remaining units reserved.
+check($worker->tick($hour), 'Reconcile reserved stock');
+check($db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$newId]) === 'removed', 'Reservations prevent premature archiving');
+$details[903]['stocks']['stocks'][0]['present'] = $details[903]['stocks']['stocks'][0]['reserved'] = 0;
+check($worker->tick($hour->modify('+1 hour')), 'Reconcile empty warehouses');
+check($db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$newId]) === 'archived', 'Confirmed withdrawal and zero physical stock archive the row');
+$adminList = '/admin/api/products?includeInactive=true';
+$adminIds = static fn ($path) => array_column($data($call('GET', $path, 200, $admin))['items'], 'id');
+check(!in_array($newId, $adminIds($adminList), true) && in_array($newId, $adminIds($adminList . '&includeArchived=true'), true), 'Archive filter includes historical row on request');
+$details[903]['statuses'] = ['status_name' => 'Продаётся'];
+check($worker->tick($hour->modify('+2 hours')), 'Reconcile restored card');
+check((int)$db->fetchOne('SELECT is_active FROM products WHERE id=?', [$newId]) === 0
+    && $db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$newId]) === null, 'Restore prior manual publication setting');
+$details[903]['statuses'] = ['status_name' => 'Не продаётся', 'status_description' => 'Убран из продажи'];
+$details[903]['stocks']['stocks'][0]['present'] = 4;
+check($worker->tick($hour->modify('+3 hours')), 'Reconcile repeated withdrawal');
+$listing = array_values(array_diff($listing, [903]));
+unset($details[903]);
+$failDetails = true;
+check(!$worker->tick($hour->modify('+4 hours')), 'Incomplete snapshot must fail');
+check($db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$newId]) === 'removed', 'A failed page cannot archive a card');
+$failDetails = false;
+check($worker->tick($hour->modify('+5 hours')), 'Confirm disappearance on retry');
+check($db->fetchOne('SELECT ozon_sale_state FROM products WHERE id=?', [$newId]) === 'archived', 'Only previously withdrawn cards archive after confirmed disappearance');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM products WHERE slug=?', ['ozon-903']) === 1, 'Reconciliation preserves identity');
+// A temporarily empty group must not leak all its out-of-stock variants into the catalog.
+$details[901]['stocks']['stocks'][1]['present'] = 0;
+$db->insert('product_group_items', ['group_id' => $groupId, 'product_id' => $localId, 'created_at' => $now]);
+$details[902]['statuses'] = ['status_name' => 'Не продаётся', 'status_description' => 'Убран из продажи'];
+check($worker->tick($hour->modify('+6 hours')), 'Group loses its main with no eligible replacement');
+check((int)$db->fetchOne('SELECT awaiting_main FROM product_groups WHERE id=?', [$groupId]) === 1
+    && !str_contains((string)$call('GET', '/catalog', 200)->getBody(), '/product/ozon-901'), 'Group stays off listings while awaiting a main');
+$details[901]['stocks']['stocks'][1]['present'] = 1;
+check($worker->tick($hour->modify('+7 hours')), 'A remaining variant returns to stock');
+check((int)$db->fetchOne('SELECT main_product_id FROM product_groups WHERE id=?', [$groupId]) === $localId
+    && str_contains((string)$call('GET', '/catalog', 200)->getBody(), '/product/ozon-901'), 'Group returns with restocked main');
+echo "PASS Ozon catalog HTTP: discovery, withdrawal, archive filter, group succession, restoration and retries. Provider simulated.\n";

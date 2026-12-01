@@ -64,6 +64,10 @@ final readonly class UpdateProductHandler
         $link = $this->ozonLink->resolve($command->ozonSku);
         $this->connection->beginTransaction();
         try {
+            $state = $this->connection->fetchOne('SELECT ozon_sale_state FROM products WHERE id = ? FOR UPDATE', [$command->productId]);
+            if ($state !== null && ($command->isActive || $command->availability !== 'out_of_stock' || $command->productGroupId !== null)) {
+                throw new DomainExceptionModule('product', 'Товар снят с продажи в Ozon.', 14, status: 409);
+            }
             $product->edit(
                 slug: $slug,
                 name: trim($command->name),

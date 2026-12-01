@@ -45,7 +45,7 @@ final readonly class OzonProductLink
         $items = $response['items'] ?? [];
         $detail = $items[0] ?? [];
         $id = OzonProduct::positiveId($detail['id'] ?? null);
-        if (!is_array($items) || count($items) !== 1 || $id === null || OzonProduct::positiveId($detail['sku'] ?? null) !== $sku || OzonProduct::archived($detail)) {
+        if (!is_array($items) || count($items) !== 1 || $id === null || OzonProduct::positiveId($detail['sku'] ?? null) !== $sku || OzonProduct::withdrawn($detail)) {
             throw new DomainExceptionModule('product', 'В вашем Ozon Seller не найдена активная карточка с таким основным SKU.', 14, status: 422);
         }
         OzonProduct::stock($detail);

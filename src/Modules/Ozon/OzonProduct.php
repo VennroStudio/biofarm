@@ -24,6 +24,7 @@ final readonly class OzonProduct
         public string $weight,
         public string $category,
         public array $warehouses,
+        public ?string $saleState = null,
     ) {}
 
     public static function fromOzon(array $detail, string $description, bool $listedArchived, array $warehouses = []): self
@@ -85,6 +86,7 @@ final readonly class OzonProduct
             mb_substr(implode(' ', $paragraphs), 0, 500),
             is_string($barcode) && preg_match('/^\d{8,14}$/D', $barcode) ? $barcode : null,
             $size[0] ?? '', $category, $archived ? [] : array_values($warehouses),
+            self::withdrawn($detail) ? self::withdrawalState($detail) : null,
         );
     }
 
@@ -112,6 +114,37 @@ final readonly class OzonProduct
             $available += max(0, $present - $reserved);
         }
         return $available;
+    }
+
+    public static function withdrawn(array $detail): bool
+    {
+        $status = $detail['statuses'] ?? [];
+        return self::archived($detail) || (($status['status_name'] ?? '') === 'Не продаётся'
+            && ($status['status_description'] ?? '') === 'Убран из продажи');
+    }
+
+    public static function selling(array $detail): bool
+    {
+        return !self::withdrawn($detail) && ($detail['statuses']['status_name'] ?? '') === 'Продаётся';
+    }
+
+    /** Reserved units are still physically on the warehouse shelf. */
+    public static function withdrawalState(array $detail): string
+    {
+        $rows = $detail['stocks']['stocks'] ?? null;
+        if (!is_array($rows) || !array_is_list($rows)) {
+            return 'removed';
+        }
+        if (!$rows && ($detail['stocks']['has_stock'] ?? false)) {
+            return 'removed';
+        }
+        foreach ($rows as $row) {
+            $present = filter_var($row['present'] ?? null, FILTER_VALIDATE_INT);
+            if ($present === false || $present !== 0 || !is_string($row['source'] ?? null)) {
+                return 'removed';
+            }
+        }
+        return 'archived';
     }
 
     public static function archived(array $detail): bool

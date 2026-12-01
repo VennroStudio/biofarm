@@ -64,6 +64,7 @@ final readonly class ProductDetails implements ProductModelInterface
         public ?string $officialPurpose = null,
         public ?string $regulatoryEvidence = null,
         public bool $isMainInGroup = false,
+        public ?string $ozonSaleState = null,
     ) {}
 
     public static function fields(): array
@@ -118,6 +119,7 @@ final readonly class ProductDetails implements ProductModelInterface
             'wb_link'                => 'wb_link',
             'ozon_link'              => 'ozon_link',
             'is_active'              => 'is_active',
+            'ozon_sale_state'        => 'ozon_sale_state',
             'created_at'             => 'created_at',
             'published_at'           => 'published_at',
             'updated_at'             => 'updated_at',
@@ -188,6 +190,7 @@ final readonly class ProductDetails implements ProductModelInterface
             weight: $row['weight'],
             sku: $row['sku'],
             gtin: $row['gtin'],
+            ozonSaleState: $row['ozon_sale_state'] ?? null,
             availability: $row['availability'] ?? 'in_stock',
             description: $row['description'],
             shortDescription: $row['short_description'],
@@ -245,6 +248,7 @@ final readonly class ProductDetails implements ProductModelInterface
             'sku'                    => $this->sku,
             'gtin'                   => $this->gtin,
             'availability'           => $this->availability,
+            'ozon_sale_state'        => $this->ozonSaleState ?? null,
             'description'            => $this->description,
             'short_description'      => $this->shortDescription,
             'ingredients'            => $this->ingredients,

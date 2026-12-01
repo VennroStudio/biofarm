@@ -1,4 +1,4 @@
-import { Edit, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { Edit, Eye, EyeOff, ShoppingCart, Trash2 } from 'lucide-react';
 import { formatMoney } from '../../../shared/lib';
 import {
   AdminTable,
@@ -49,7 +49,7 @@ export function ProductTable({ categoryById, products, onEdit, onRemove, availab
               <TableCell>
                 <p className="font-semibold text-[#294555]">{product.name}</p>
                 <p className="text-sm text-[#5f7580]">{product.weight}</p>
-                {!product.is_active && <p className="text-xs text-[#5f7580]">Скрыт с витрины</p>}
+                {!product.is_active && <p className="text-xs text-[#5f7580]">{product.ozon_sale_state === 'archived' ? 'Архив' : product.ozon_sale_state ? 'Снят с продажи' : 'Скрыт с витрины'}</p>}
               </TableCell>
               <TableCell>
                 <Badge tone="gray">{categoryById.get(product.category_id) || product.category_id}</Badge>
@@ -76,11 +76,15 @@ export function ProductTable({ categoryById, products, onEdit, onRemove, availab
                     size="icon"
                     title={product.availability === 'out_of_stock' ? 'Отметить в наличии' : 'Отметить нет в наличии'}
                     aria-label={product.availability === 'out_of_stock' ? 'Отметить в наличии' : 'Отметить нет в наличии'}
-                    disabled={availabilityBusy}
+                    disabled={availabilityBusy || Boolean(product.ozon_sale_state)}
                     onClick={() => onToggleAvailability(product)}
                   >
                     {product.availability === 'out_of_stock' ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4 text-[#34a853]" />}
                   </Button>
+                  {product.ozon_sale_state && <span role="img" aria-label="Снят с продажи в Ozon" title="Снят с продажи в Ozon" className="relative inline-flex h-10 w-6 items-center justify-center text-red-600">
+                    <ShoppingCart aria-hidden="true" className="h-4 w-4" />
+                    <span aria-hidden="true" className="absolute h-0.5 w-5 rotate-45 bg-current ring-1 ring-white" />
+                  </span>}
                   <Button variant="ghost" size="icon" title="Изменить" onClick={() => onEdit(product)}>
                     <Edit className="h-4 w-4" />
                   </Button>

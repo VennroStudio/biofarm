@@ -40,6 +40,9 @@ final readonly class ProductFindAllFetcher
             ->from(self::TABLE, 'p')
             ->where('p.deleted_at IS NULL');
 
+        if (!$query->includeArchived || $publicCatalog) {
+            $qb->andWhere("(p.ozon_sale_state IS NULL OR p.ozon_sale_state <> 'archived')");
+        }
         if ($publicCatalog) {
             CatalogProductVisibility::apply($qb);
         }
@@ -87,7 +90,7 @@ final readonly class ProductFindAllFetcher
     {
         return \sprintf(
             'products_find_all_%s_%s_%s_%s_%d_%d',
-            $publicCatalog ? 'catalog' : 'admin',
+            $publicCatalog ? 'catalog' : ($query->includeArchived ? 'admin_archives' : 'admin_current'),
             $query->category !== null && $query->category !== '' ? $query->category : 'all',
             $query->includeInactive ? 'with_inactive' : 'active',
             md5((string)$query->search),

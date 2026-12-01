@@ -27,11 +27,14 @@ final readonly class SetProductAvailabilityAction implements RequestHandlerInter
         }
 
         $result = $this->db->transactional(function () use ($id, $availability): int {
-            $row = $this->db->fetchAssociative('SELECT price FROM products WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [$id]);
+            $row = $this->db->fetchAssociative('SELECT price, ozon_sale_state FROM products WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [$id]);
             if ($row === false) {
                 return 404;
             }
 
+            if ($row['ozon_sale_state'] !== null) {
+                return 423;
+            }
             if ($availability === 'in_stock') {
                 $stock = $this->db->fetchOne('SELECT stock + fbs_stock FROM ozon_catalog_products WHERE product_id = ?', [$id]);
                 if ($stock !== false && ((int) $stock === 0 || (int) $row['price'] <= 0)) {
@@ -48,6 +51,9 @@ final readonly class SetProductAvailabilityAction implements RequestHandlerInter
 
         if ($result === 404) {
             return new JsonResponse(['error' => 'Товар не найден.'], 404);
+        }
+        if ($result === 423) {
+            return new JsonResponse(['error' => 'Товар снят с продажи в Ozon.'], 409);
         }
         if ($result === 409) {
             return new JsonResponse(['error' => 'Товар станет доступен после подтверждения остатка и цены в Ozon.'], 409);

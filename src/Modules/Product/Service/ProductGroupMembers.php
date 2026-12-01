@@ -58,7 +58,7 @@ final readonly class ProductGroupMembers
              )
              LEFT JOIN product_group_items gi ON gi.product_id = p.id
              LEFT JOIN product_groups g ON g.id = gi.group_id AND g.deleted_at IS NULL
-             WHERE p.deleted_at IS NULL AND ' . $condition . ' ORDER BY ' . $order . ($limit === null ? '' : ' LIMIT ' . $limit),
+             WHERE p.deleted_at IS NULL AND p.ozon_sale_state IS NULL AND ' . $condition . ' ORDER BY ' . $order . ($limit === null ? '' : ' LIMIT ' . $limit),
             [$value],
         );
 
@@ -74,6 +74,22 @@ final readonly class ProductGroupMembers
         ], $rows);
     }
 
+    public function promotePendingMain(int $groupId): bool
+    {
+        $candidate = $this->db->fetchOne(
+            "SELECT p.id FROM product_group_items i JOIN products p ON p.id = i.product_id
+             JOIN product_groups g ON g.id = i.group_id
+             WHERE g.id = ? AND g.awaiting_main = 1 AND g.deleted_at IS NULL
+               AND p.deleted_at IS NULL AND p.is_active = 1 AND p.availability = 'in_stock'
+             ORDER BY i.id LIMIT 1 FOR UPDATE", [$groupId],
+        );
+        if ($candidate === false) {
+            return false;
+        }
+        $this->db->update('product_groups', ['main_product_id' => $candidate, 'awaiting_main' => 0], ['id' => $groupId]);
+        return true;
+    }
+
     /** @param list<int> $productIds */
     public function replace(int $groupId, array $productIds, ?int $mainId): void
     {
@@ -86,14 +102,19 @@ final readonly class ProductGroupMembers
         } else {
             $this->replaceMemberships($groupId, $productIds);
         }
-        $this->db->update('product_groups', ['main_product_id' => $mainId], ['id' => $groupId]);
+        if ($mainId !== null) {
+            $this->db->update('product_groups', ['main_product_id' => $mainId, 'awaiting_main' => 0], ['id' => $groupId]);
+        } else {
+            $this->db->update('product_groups', ['main_product_id' => null], ['id' => $groupId]);
+            $this->promotePendingMain($groupId);
+        }
     }
 
     /** @param list<int> $productIds */
     private function replaceMemberships(int $groupId, array $productIds): void
     {
         $products = $this->db->fetchFirstColumn(
-            'SELECT id FROM products WHERE id IN (?) AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+            'SELECT id FROM products WHERE id IN (?) AND deleted_at IS NULL AND ozon_sale_state IS NULL ORDER BY id FOR UPDATE',
             [$productIds],
             [ArrayParameterType::INTEGER],
         );

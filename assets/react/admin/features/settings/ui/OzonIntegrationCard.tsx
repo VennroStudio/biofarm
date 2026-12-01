@@ -112,7 +112,7 @@ export function OzonIntegrationCard() {
       {status.configured ? <p className="text-sm text-[#5f7580]">
         {status.first
           ? 'Импорт заменит текущий ассортимент товарами из Ozon. История заказов сохранится.'
-          : 'Остатки обновляются по уведомлениям Ozon. Цены и карточки редактируются на сайте.'}
+          : 'Каждый час добавляются новые товары и проверяется статус продажи. Остатки также обновляются по уведомлениям Ozon.'}
       </p> : <p className="text-sm text-[#5f7580]">Укажите параметры приложения Ozon Seller на сервере.</p>}
       {status.configured && !status.connected && <p className="break-all text-sm text-[#5f7580]">
         URL для OAuth в настройках приложения Ozon <code>{status.redirectUri}</code>

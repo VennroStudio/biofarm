@@ -121,6 +121,12 @@ class Product
     #[ORM\Column(type: Types::STRING, length: 500, nullable: true)]
     private(set) ?string $ozonLink;
 
+    #[ORM\Column(name: 'ozon_sale_state', type: Types::STRING, length: 12, nullable: true)]
+    private(set) ?string $ozonSaleState = null;
+
+    #[ORM\Column(name: 'ozon_was_active', type: Types::BOOLEAN, nullable: true)]
+    private(set) ?bool $ozonWasActive = null;
+
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private(set) bool $isActive;
 

@@ -197,10 +197,10 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
                 {text('price', 'Цена, ₽ *', '', 'number')}{text('old_price', 'Старая цена, ₽', '', 'number')}
                 {text('weight', 'Вес/Объём *', 'Например, 130 г или 60 капсул')}
                 {text('gtin', 'Штрихкод (GTIN)')}
-                <Field label="Наличие"><select className={inputClass} value={form.availability} onChange={event => update('availability', event.target.value)}><option value="in_stock">В наличии</option><option value="out_of_stock">Нет в наличии</option><option value="preorder">Предзаказ</option></select></Field>
+                <Field label="Наличие"><select className={inputClass} disabled={Boolean(form.ozon_sale_state)} value={form.availability} onChange={event => update('availability', event.target.value)}><option value="in_stock">В наличии</option><option value="out_of_stock">Нет в наличии</option><option value="preorder">Предзаказ</option></select></Field>
                 {text('badge', 'Бейдж', 'Например, Хит')}
               </div>
-              <label className="flex items-start gap-3 rounded-xl bg-[#f5faf8] p-3 text-sm text-[#294555]"><input type="checkbox" className="mt-1 accent-[#2e8175]" checked={form.is_active} onChange={event => setForm(current => ({ ...current, is_active: event.target.checked }))} /><span><strong>Активен</strong><span className="mt-1 block text-xs text-[#5f7580]">Товар опубликован на сайте. Наличие задаётся отдельно.</span></span></label>
+              <label className="flex items-start gap-3 rounded-xl bg-[#f5faf8] p-3 text-sm text-[#294555]"><input type="checkbox" className="mt-1 accent-[#2e8175]" disabled={Boolean(form.ozon_sale_state)} checked={form.is_active} onChange={event => setForm(current => ({ ...current, is_active: event.target.checked }))} /><span><strong>Активен</strong><span className="mt-1 block text-xs text-[#5f7580]">Товар опубликован на сайте. Наличие задаётся отдельно.</span></span></label>
             </Group>
           </>}
           {activeTab === 'about' && <>

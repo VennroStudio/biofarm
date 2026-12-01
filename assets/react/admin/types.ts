@@ -28,6 +28,7 @@ export type Product = {
   weight: string;
   sku: string | null;
   gtin: string | null;
+  ozon_sale_state?: 'removed' | 'archived' | null;
   availability: string;
   description: string;
   short_description: string | null;

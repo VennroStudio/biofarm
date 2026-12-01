@@ -84,8 +84,8 @@ export const integrationErrorsApi = {
 
 export const productsApi = {
   ozonSkus: (id: number) => request<ProductOzonSkus>(`/admin/api/products/${id}/ozon-skus`),
-  async list(search = '') {
-    const path = `/admin/api/products?includeInactive=true&perPage=100${search ? `&search=${encodeURIComponent(search)}` : ''}`;
+  async list(search = '', includeArchived = false) {
+    const path = `/admin/api/products?includeInactive=true&perPage=100${includeArchived ? '&includeArchived=true' : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`;
     const first = await requestItems<Product>(path);
     const pages = Math.ceil(first.count / 100);
     const remaining = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>

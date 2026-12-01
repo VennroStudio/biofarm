@@ -11,6 +11,7 @@ export type ProductImageForm = {
 
 export type ProductForm = ProductOzonSkus & {
   id?: number;
+  ozon_sale_state?: Product['ozon_sale_state'];
   name: string;
   slug: string;
   h1: string;
@@ -100,6 +101,7 @@ export function productFormFromProduct(product: Product): ProductForm {
   return {
     ...emptyOzonSkus,
     id: product.id,
+    ozon_sale_state: product.ozon_sale_state,
     name: product.name,
     slug: product.slug,
     h1: product.h1 ?? '',

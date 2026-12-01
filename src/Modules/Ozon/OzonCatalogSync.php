@@ -141,21 +141,32 @@ final readonly class OzonCatalogSync
         }
 
         try {
-            $ids = $this->stockIds(array_column($events, 'selector'));
+            $selectors = array_column($events, 'selector');
+            $ids = $this->stockIds($selectors);
+            $knownIds = in_array('all', $selectors, true)
+                ? $this->db->fetchFirstColumn('SELECT ozon_id FROM ozon_catalog_products') : null;
             $token = $this->connection->token();
             try {
-                [$details, $warehouses] = $this->source->stockSnapshot($token, $ids);
+                $snapshot = $this->source->stockSnapshot($token, $ids, $knownIds);
             } catch (OzonException $exception) {
                 if ($exception->getCode() !== 401) {
                     throw $exception;
                 }
-                [$details, $warehouses] = $this->source->stockSnapshot($this->connection->token($token), $ids);
+                $snapshot = $this->source->stockSnapshot($this->connection->token($token), $ids, $knownIds);
             }
-            $this->db->transactional(function () use ($events, $details, $now, $warehouses): void {
+            [$details, $warehouses, $new, $selling, $removed, $absent] = $snapshot;
+            $this->db->transactional(function () use ($events, $details, $now, $warehouses, $new, $selling, $removed, $absent): void {
+                $this->writer->addDiscovered($new, $now);
+                $changed = $new !== [];
                 foreach ($details as $id => $row) {
-                    if ($this->writer->updateStock((string) $id, $row, $now, $warehouses[$id] ?? [])) {
-                        $this->db->update('ozon_catalog_state', ['cache_pending' => 1], ['id' => 1]);
-                    }
+                    $changed = $this->writer->updateStock((string) $id, $row, $now, $warehouses[$id] ?? [],
+                        isset($selling[$id]), isset($removed[$id])) || $changed;
+                }
+                foreach ($absent as $id) {
+                    $changed = $this->writer->archiveAbsent((string) $id, $now) || $changed;
+                }
+                if ($this->writer->replaceWithdrawnMains() || $changed) {
+                    $this->db->update('ozon_catalog_state', ['cache_pending' => 1], ['id' => 1]);
                 }
                 if (in_array('all', array_column($events, 'selector'), true)) {
                     $this->db->update('ozon_catalog_state', ['stock_reconciled_at' => $now, 'stock_error' => null], ['id' => 1]);
@@ -188,7 +199,8 @@ final readonly class OzonCatalogSync
 
     private function stockIds(array $selectors): array
     {
-        $links = $this->db->fetchAllAssociative('SELECT ozon_id, sku, fbo_sku, fbs_sku FROM ozon_catalog_products WHERE archived = 0');
+        $links = $this->db->fetchAllAssociative('SELECT l.ozon_id, l.sku, l.fbo_sku, l.fbs_sku, p.ozon_sale_state
+            FROM ozon_catalog_products l JOIN products p ON p.id = l.product_id WHERE l.archived = 0 AND p.deleted_at IS NULL');
         if (in_array('all', $selectors, true)) {
             return array_column($links, 'ozon_id');
         }
@@ -197,7 +209,7 @@ final readonly class OzonCatalogSync
         $matched = [];
         foreach ($links as $row) {
             $keys = ['id:' . $row['ozon_id'], 'sku:' . $row['sku'], 'sku:' . $row['fbo_sku'], 'sku:' . $row['fbs_sku']];
-            if (array_intersect_key($requested, array_fill_keys($keys, true)) !== []) {
+            if ($row['ozon_sale_state'] !== 'archived' && array_intersect_key($requested, array_fill_keys($keys, true)) !== []) {
                 $matched[] = $row['ozon_id'];
             }
             foreach ($keys as $key) {
@@ -207,7 +219,7 @@ final readonly class OzonCatalogSync
         foreach (array_keys($unmatched) as $key) {
             if (str_starts_with($key, 'sku:')) {
                 // Notifications may use a SKU that was not present at import time.
-                return array_column($links, 'ozon_id');
+                return array_column(array_filter($links, static fn (array $link) => $link['ozon_sale_state'] !== 'archived'), 'ozon_id');
             }
         }
         return $matched;

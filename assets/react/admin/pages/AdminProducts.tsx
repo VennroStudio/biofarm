@@ -21,6 +21,7 @@ export function AdminProducts() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [attributes, setAttributes] = useState<ProductAttribute[]>([]);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<ProductForm>(emptyProductForm);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -32,13 +33,13 @@ export function AdminProducts() {
 
   const categoryById = useMemo(() => new Map(categories.map((category) => [String(category.id), category.name])), [categories]);
   const filteredProducts = useMemo(
-    () => products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase())),
-    [products, search],
+    () => products.filter((product) => (showArchived || product.ozon_sale_state !== 'archived') && product.name.toLowerCase().includes(search.toLowerCase())),
+    [products, search, showArchived],
   );
 
   async function load() {
     const [productResult, categoryResult, attributeResult, blogResult] = await Promise.all([
-      productsApi.list(),
+      productsApi.list('', true),
       categoriesApi.list(),
       attributesApi.list(),
       blogApi.list(),
@@ -152,6 +153,10 @@ export function AdminProducts() {
             value={search}
             onChange={setSearch}
           />
+          <label className="flex items-center gap-2 text-sm text-[#294555]">
+            <input type="checkbox" className="accent-[#2e8175]" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />
+            Показывать архивные
+          </label>
           <Badge tone="gray">{filteredProducts.length} товаров</Badge>
         </div>
 
