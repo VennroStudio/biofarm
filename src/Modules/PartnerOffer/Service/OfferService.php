@@ -22,10 +22,6 @@ final readonly class OfferService
     public function create(int $user, array $payload): array
     {
         $this->assertPartner($user);
-        $title = trim((string)($payload['title'] ?? ''));
-        if ($title === '' || mb_strlen($title) > 150) {
-            throw new DomainExceptionModule('program', 'Укажите название до 150 символов.', 2, status: 422);
-        }
         $input = $payload['items'] ?? [];
         if (!\is_array($input) || \count($input) < 1 || \count($input) > 50) {
             throw new DomainExceptionModule('program', 'Добавьте от 1 до 50 товаров.', 3, status: 422);
@@ -42,13 +38,8 @@ final readonly class OfferService
             }
             $items[$id] = ['productId' => $id, 'quantity' => $qty];
         }
-        $expiry = trim((string)($payload['expiresAt'] ?? ''));
-        $expires = $expiry !== '' ? strtotime($expiry) : null;
-        if ($expires !== null && ($expires === false || $expires <= time())) {
-            throw new DomainExceptionModule('program', 'Срок предложения должен быть в будущем.', 6, status: 422);
-        }
         $id = bin2hex(random_bytes(24));
-        $this->db->insert('partner_offers', ['id' => $id, 'user_id' => $user, 'title' => $title, 'items' => json_encode(array_values($items), JSON_THROW_ON_ERROR), 'promo_code' => null, 'expires_at' => $expires ? gmdate('Y-m-d H:i:s', $expires) : null, 'is_active' => 1, 'visits' => 0, 'created_at' => gmdate('Y-m-d H:i:s')]);
+        $this->db->insert('partner_offers', ['id' => $id, 'user_id' => $user, 'title' => '', 'items' => json_encode(array_values($items), JSON_THROW_ON_ERROR), 'promo_code' => null, 'expires_at' => null, 'is_active' => 1, 'visits' => 0, 'created_at' => gmdate('Y-m-d H:i:s')]);
         return ['id' => $id, 'url' => '/checkout?offer=' . $id];
     }
 

@@ -39,7 +39,7 @@ export function OfferDetailsDialog({ offerId, onClose }: { offerId: string; onCl
         {loading && <p role="status" className="py-4 text-sm text-muted-foreground">Загрузка…</p>}
         {data && <div className="mt-5 space-y-6">
             <div className="rounded-xl bg-secondary/50 p-4">
-                <h3 className="break-words font-semibold">{data.title}</h3>
+                {data.title && <h3 className="break-words font-semibold">{data.title}</h3>}
                 <p className="mt-1 text-sm text-muted-foreground">{!data.isActive ? 'Отключена' : data.isExpired ? 'Срок истёк' : 'Активна'} · Создана {formatDate(data.createdAt)}{data.expiresAt ? ` · До ${formatDate(data.expiresAt)}` : ''}</p>
                 <p className="mt-2 break-all text-xs text-muted-foreground">ID корзины: {data.id}</p>
             </div>
