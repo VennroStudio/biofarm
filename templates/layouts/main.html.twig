@@ -70,6 +70,9 @@
     </main>
 
     {% include 'components/layout/footer.html.twig' only %}
+    {% if site_feature('referral_enabled') %}
+        <div data-react-island="partner-cart-actions"></div>
+    {% endif %}
     {% if site_feature('favorites_enabled') %}
         {% include 'components/product/favorite-notice.html.twig' only %}
     {% endif %}

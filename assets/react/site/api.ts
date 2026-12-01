@@ -142,9 +142,15 @@ export function getStoredUser(): SiteUser | null {
   }
 }
 
+function storeUser(user: SiteUser) {
+  window.localStorage.setItem(userKey, JSON.stringify(user));
+  window.dispatchEvent(new Event('biofarm-account-updated'));
+}
+
 export function clearAuth() {
   window.localStorage.removeItem(tokenKey);
   window.localStorage.removeItem(userKey);
+  window.dispatchEvent(new Event('biofarm-account-updated'));
 }
 
 async function refreshAccessToken(failedToken: string): Promise<string | null> {
@@ -483,7 +489,7 @@ export async function completePhoneRegistration(challenge: string, name: string,
 export async function refreshUser() {
   const user = mapUser(await request('/v1/users/me'));
   if (user) {
-    window.localStorage.setItem(userKey, JSON.stringify(user));
+    storeUser(user);
   }
 
   return user;
@@ -510,7 +516,7 @@ export async function updateProfile(payload: { name?: string; phone?: string } &
   }));
 
   if (user) {
-    window.localStorage.setItem(userKey, JSON.stringify(user));
+    storeUser(user);
   }
 
   return user;
@@ -523,7 +529,7 @@ export async function updatePrivacyPreferences(payload: {
 } | { revokePersonalDataConsent: true }) {
   const user = mapUser(await request('/v1/users/me/privacy', { method: 'PATCH', body: payload }));
   if (!user) throw new Error('Не удалось загрузить настройки.');
-  window.localStorage.setItem(userKey, JSON.stringify(user));
+  storeUser(user);
 
   return user;
 }

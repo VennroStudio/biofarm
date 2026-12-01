@@ -127,3 +127,10 @@
   html { scroll-behavior: auto !important; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Keep both cart actions above the floating chat launcher on narrow screens. */
+@media (max-width: 640px) {
+  body:has(.b24-widget-button-wrapper) .partner-cart-toolbar {
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}

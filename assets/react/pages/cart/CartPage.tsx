@@ -1,30 +1,13 @@
 import type { Dashboard } from '../../program/shared';
-import { CreateOfferButton } from './CreateOfferButton';
+import { useCart } from '../../site/useCart';
 import { OfferImport } from './OfferImport';
 import { ArrowRight, Minus, Plus, ShoppingBag, ShoppingCart, Trash2 } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useMemo, useState } from 'react';
-import { cartTotal, readCart, removeFromCart, updateQuantity, type CartItem } from '../../site/cart';
+import { cartTotal, removeFromCart, updateQuantity } from '../../site/cart';
 import { formatMoney, pluralProduct } from '../../site/format';
 import { getStoredUser, getToken, request } from '../../site/api';
 import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle, LinkButton, Separator } from '../../site/ui';
-
-function useCartState() {
-  const [cart, setCart] = useState<CartItem[]>(() => readCart());
-
-  useEffect(() => {
-    const refresh = () => setCart(readCart());
-    window.addEventListener('biofarm-cart-updated', refresh);
-    window.addEventListener('cartUpdated', refresh);
-
-    return () => {
-      window.removeEventListener('biofarm-cart-updated', refresh);
-      window.removeEventListener('cartUpdated', refresh);
-    };
-  }, []);
-
-  return cart;
-}
 
 function numberDataset(value: string | undefined, fallback: number) {
   const numberValue = Number(value);
@@ -53,13 +36,12 @@ type CartPageProps = {
   freeDeliveryThreshold: number;
   orderBonusEnabled: boolean;
   orderBonusPercent: number;
-  referralEnabled: boolean;
 };
 
-function CartPage({ cdekDeliveryPrice, freeDeliveryThreshold, orderBonusEnabled, referralEnabled }: CartPageProps) {
+function CartPage({ cdekDeliveryPrice, freeDeliveryThreshold, orderBonusEnabled }: CartPageProps) {
   const [program,setProgram] = useState<Dashboard|null>(null);
   useEffect(() => { if(getToken()) void request<Dashboard>('/v1/program').then(setProgram).catch(()=>undefined); }, []);
-  const cart = useCartState();
+  const cart = useCart();
   const user = getStoredUser();
   const total = useMemo(() => cartTotal(cart), [cart]);
   const deliveryCost = total >= freeDeliveryThreshold ? 0 : cdekDeliveryPrice;
@@ -197,7 +179,6 @@ function CartPage({ cdekDeliveryPrice, freeDeliveryThreshold, orderBonusEnabled,
                 <LinkButton className="w-full" href="/catalog" variant="outline">
                   Продолжить покупки
                 </LinkButton>
-                {referralEnabled && program?.identity.isPartner && <CreateOfferButton cart={cart} />}
               </CardFooter>
             </Card>
           </div>
@@ -219,7 +200,6 @@ export function mountCartPage() {
         freeDeliveryThreshold={numberDataset(root.dataset.freeDeliveryThreshold, 3000)}
         orderBonusEnabled={root.dataset.orderBonusEnabled === 'true'}
         orderBonusPercent={numberDataset(root.dataset.orderBonusPercent, 5)}
-        referralEnabled={root.dataset.referralEnabled === 'true'}
       />
     ));
   });

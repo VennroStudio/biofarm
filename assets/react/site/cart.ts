@@ -63,8 +63,11 @@ function notifyCartUpdated() {
   window.dispatchEvent(new Event('cartUpdated'));
 }
 
-export function readCart(): CartItem[] {
-  const raw = window.localStorage.getItem(storageKey) || window.localStorage.getItem(legacyStorageKey);
+export function cartSnapshot() {
+  return window.localStorage.getItem(storageKey) || window.localStorage.getItem(legacyStorageKey);
+}
+
+export function readCart(raw = cartSnapshot()): CartItem[] {
   if (!raw) {
     return [];
   }
@@ -134,7 +137,7 @@ export function removeFromCart(productId: number) {
 
 export function clearCart() {
   window.sessionStorage.removeItem('biofarm_checkout_request');
-    window.sessionStorage.removeItem('biofarm_offer_id');
+  window.sessionStorage.removeItem('biofarm_offer_id');
   window.sessionStorage.removeItem('biofarm_offer_promo');
   window.localStorage.removeItem(storageKey);
   window.localStorage.removeItem(legacyStorageKey);

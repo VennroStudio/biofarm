@@ -5,7 +5,8 @@ import { startPayment } from '../../site/payment';
 import { CreditCard, Mail, MapPin, Phone, Truck, User } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { cartTotal, readCart, type CartItem } from '../../site/cart';
+import { cartTotal } from '../../site/cart';
+import { useCart } from '../../site/useCart';
 import {
   createOrder,
   completeCheckoutPhone,
@@ -80,7 +81,8 @@ function CheckoutPage({
   promoCodesEnabled,
 }: CheckoutPageProps) {
   const [program, setProgram] = useState<Dashboard | null>(null);
-  const [cart] = useState<CartItem[]>(() => readCart());
+  const cart = useCart();
+  const hasItems = cart.length > 0;
   const [user, setUser] = useState<SiteUser | null>(() => (getToken() ? getStoredUser() : null));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -128,7 +130,7 @@ function CheckoutPage({
   const orderBonus = user && orderBonusEnabled && program && !promoCode ? Math.floor(Math.max(0, total - bonusDiscount) * program.rates.buyerBps / 100) / 100 : 0;
 
   useEffect(() => {
-    if (cart.length === 0) {
+    if (!hasItems) {
       window.location.href = '/cart';
       return;
     }
@@ -171,7 +173,7 @@ function CheckoutPage({
       }
       setError('Не удалось загрузить данные аккаунта. Обновите страницу, чтобы повторить попытку.');
     });
-  }, [cart.length, ozonEnabled]);
+  }, [hasItems, ozonEnabled]);
 
   useEffect(() => {
     if (!quoteInput) return;

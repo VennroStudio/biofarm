@@ -12,9 +12,9 @@ const user = { id: 1, email: 'test@example.test', first_name: 'Test' };
 function client(fetch, storage = new Map([['biofarm_access_token', 'expired'], ['biofarm_user', JSON.stringify(user)]]), locks) {
   const exports = {};
   runInNewContext(outputText, {
-    exports, fetch, Headers, FormData,
+    exports, fetch, Headers, FormData, Event,
     navigator: { locks },
-    window: { localStorage: {
+    window: { dispatchEvent() {}, localStorage: {
       getItem: (key) => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
       removeItem: (key) => storage.delete(key),

@@ -47,7 +47,7 @@ export function CreateOfferButton({ cart }: { cart: CartItem[] }) {
 
   return (
     <>
-      <Button className="w-full" variant="secondary" onClick={() => { setError(''); setOpen(true); }}>
+      <Button onClick={() => { setError(''); setOpen(true); }}>
         <QrCode className="h-4 w-4" aria-hidden="true" />
         Создать ссылку и QR-код
       </Button>
