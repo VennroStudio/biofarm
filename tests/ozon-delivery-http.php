@@ -87,7 +87,8 @@ $unknownQuote = $fbsTrackingOffline = $fbsRefusal = $fbsRefusalIdentified = fals
 $partial = $pendingCancellation = $lostCreate = $splitCheckout = false;
 
 $reply = static fn (array $body, int $http = 200) => Create::promiseFor(new Response($http, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR)));
-$ozon = static function (RequestInterface $request) use ($reply, $point, $sku, $date, $email, $nativeMarks, &$created, &$pickedStatus, &$partial, &$pendingCancellation, &$lostCreate, &$createCalls, &$splitCheckout, &$postingStatuses, &$cancelled, &$unknownQuote, &$fbsTrackingOffline, &$fbsRefusal, &$fbsRefusalIdentified) {
+$exemplarMode = 'marked';
+$ozon = static function (RequestInterface $request) use (&$exemplarMode, $reply, $point, $sku, $date, $email, $nativeMarks, &$created, &$pickedStatus, &$partial, &$pendingCancellation, &$lostCreate, &$createCalls, &$splitCheckout, &$postingStatuses, &$cancelled, &$unknownQuote, &$fbsTrackingOffline, &$fbsRefusal, &$fbsRefusalIdentified) {
     check($request->getUri()->getHost() === 'api-seller.ozon.ru', 'production path must use Seller API');
     check(str_starts_with($request->getHeaderLine('Authorization'), 'Bearer '), 'authenticated Seller API request');
     $in = json_decode((string)$request->getBody(), true, flags: JSON_THROW_ON_ERROR);
@@ -189,7 +190,13 @@ $ozon = static function (RequestInterface $request) use ($reply, $point, $sku, $
             return $reply(['postings' => $postings]);
         case '/v3/posting/fbs/get':
             $posting = $in['posting_number'];
+            if ($exemplarMode === 'incomplete') {
+                return $reply(['result' => ['posting_number' => $posting]]);
+            }
             $codes = str_ends_with($posting, '-2') ? array_slice($nativeMarks, 1) : array_slice($nativeMarks, 0, 2);
+            if ($exemplarMode === 'mixed') {
+                $codes[0] = null;
+            }
             return $reply(['result' => ['posting_number' => $posting, 'product_exemplars' => ['products' => [[
                 'sku' => $sku, 'exemplars' => array_map(static fn ($i, $mark) => ['exemplar_id' => $i + 1, 'mandatory_mark' => $mark], array_keys($codes), $codes),
             ]]]]]);
@@ -197,6 +204,12 @@ $ozon = static function (RequestInterface $request) use ($reply, $point, $sku, $
             $posting = $in['posting_numbers'][0];
             $first = ['exemplar_id' => 1, 'sku' => $sku, 'posting_number' => $posting, 'mandatory_marks' => [$nativeMarks[0]]];
             $second = ['exemplar_id' => 2, 'sku' => $sku, 'posting_number' => $posting, 'mandatory_marks' => [$nativeMarks[1]]];
+            if ($exemplarMode === 'without_marks') {
+                $first['mandatory_marks'] = [];
+                unset($second['mandatory_marks']);
+            } elseif ($exemplarMode === 'incomplete') {
+                return $reply(['issued_exemplars' => [$first]]);
+            }
             $num = substr($posting, 0, -2);
             if (count($created[$num]['splits']) > 1) {
                 $third = ['exemplar_id' => 3, 'sku' => $sku, 'posting_number' => $posting, 'mandatory_marks' => [$nativeMarks[2]]];
@@ -278,7 +291,7 @@ try {
     ]);
     $db->insert('products', [
         'id' => 1, 'slug' => 'ozon-test-product', 'name' => 'Товар Ozon', 'category_id' => '1', 'price' => 10,
-        'is_active' => 1, 'availability' => 'in_stock', 'legal_status' => 'bad',
+        'is_active' => 1, 'availability' => 'in_stock',
         'weight' => '', 'image' => '', 'description' => '', 'created_at' => $now,
     ]);
     $db->insert('ozon_catalog_products', ['ozon_id' => '1000123457', 'product_id' => 1,
@@ -399,6 +412,20 @@ try {
     $repeat['requestId'] = 'refund-verified-0002';
     $call('POST', "/admin/api/payments/orders/$id/refund", 422, $repeat, $admin);
 
+    $plain = $newOrder();
+    $pay($plain);
+    $exemplarMode = 'incomplete';
+    $fulfillment->process($plain);
+    check($payments->settlementReceipt($plain)['status'] === 'not_required', 'Incomplete FBO handover retries before receipt');
+    $exemplarMode = 'without_marks';
+    $fulfillment->process($plain);
+    $receipt = $payments->settlementReceipt($plain);
+    $lines = end($providerReceipts)['items'];
+    check($receipt['status'] === 'succeeded' && count($lines) === 3
+        && array_column($lines, 'payment_subject') === ['commodity', 'commodity', 'service']
+        && !array_column($lines, 'mark_code_info'), 'Both confirmed unmarked FBO units are in the receipt');
+    $exemplarMode = 'marked';
+
     $cancelId = $newOrder();
     $pay($cancelId);
     $cancelItem = (int)$db->fetchOne('SELECT id FROM order_items WHERE order_id=?', [$cancelId]);
@@ -431,6 +458,24 @@ try {
     $pay($fbsId);
     $fulfillment->process($fbsId);
     check($payments->settlementReceipt($fbsId)['status'] === 'succeeded', 'FBS-only handover issues a marked receipt');
+
+    $mixedMarksId = $newOrder(['ozonQuote' => $fbsQuote['fingerprint']]);
+    $pay($mixedMarksId);
+    $exemplarMode = 'incomplete';
+    $fulfillment->process($mixedMarksId);
+    check($payments->settlementReceipt($mixedMarksId)['status'] === 'not_required', 'Missing FBS exemplars retry before receipt');
+    $exemplarMode = 'mixed';
+    $fulfillment->process($mixedMarksId);
+    $receipt = $payments->settlementReceipt($mixedMarksId);
+    $lines = end($providerReceipts)['items'];
+    check($receipt['status'] === 'succeeded'
+        && $lines[0]['payment_subject'] === 'commodity' && !isset($lines[0]['mark_code_info'])
+        && $lines[1]['mark_code_info']['gs_1m'] === base64_encode($nativeMarks[1]), 'Mixed FBS marks match individual units');
+    $mixedItem = (int)$db->fetchOne('SELECT id FROM order_items WHERE order_id=?', [$mixedMarksId]);
+    $call('POST', "/admin/api/payments/orders/$mixedMarksId/refund", 200, ['requestId' => 'mixed-mark-refund',
+        'items' => [['itemId' => $mixedItem, 'quantity' => 1, 'markCodes' => [$nativeMarks[1]]]]], $admin);
+    check(end($providerRefunds)['receipt']['items'][0]['mark_code_info']['gs_1m'] === base64_encode($nativeMarks[1]), 'Refund selects the marked unit even when the first unit has no mark');
+    $exemplarMode = 'marked';
 
     $fbsPartial = $newOrder(['ozonQuote' => $fbsQuote['fingerprint']]);
     $pay($fbsPartial);

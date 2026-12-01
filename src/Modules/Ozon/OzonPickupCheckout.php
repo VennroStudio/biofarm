@@ -84,7 +84,7 @@ final readonly class OzonPickupCheckout
                 throw new OzonException('Проверьте количество товаров в корзине.');
             }
             $product = $this->db->fetchAssociative(
-                "SELECT p.price, p.legal_status, l.stock, l.fbo_sku, l.fbs_sku, l.fbs_stock, l.sku
+                "SELECT p.price, l.stock, l.fbo_sku, l.fbs_sku, l.fbs_stock, l.sku
                  FROM products p JOIN ozon_catalog_products l ON l.product_id = p.id AND l.archived = 0
                  WHERE p.id = ? AND p.is_active = 1 AND p.deleted_at IS NULL AND p.availability = 'in_stock'",
                 [$id],
@@ -104,9 +104,6 @@ final readonly class OzonPickupCheckout
             if ($qty > array_sum($stocks[$id])) {
                 throw new OzonException('На складах недостаточно товара. Проверьте количество в корзине.');
             }
-            if ($product['legal_status'] === 'bad' && !$this->payments->markingConfigured()) {
-                throw new OzonException('Продажа маркируемого товара через Ozon временно недоступна.');
-            }
             $sku = (int)$product['sku'];
             if ($sku <= 0) {
                 throw new OzonException('Основной SKU Ozon пока не получен для этого товара.');
@@ -119,7 +116,7 @@ final readonly class OzonPickupCheckout
                 $prices[$alias] = (int)$product['price'];
             }
             $orderItems[$id] = ['quantity' => $qty, 'price' => (int)$product['price']];
-            $catalogItems[$id] = ['sku' => $sku, 'skus' => $skus, 'marked' => $product['legal_status'] === 'bad'];
+            $catalogItems[$id] = ['sku' => $sku, 'skus' => $skus];
         }
         $matched = false;
         foreach ($fbsEnabled ? ['FBO', 'FBS', 'MIX'] : ['FBO'] as $schema) {

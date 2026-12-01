@@ -525,41 +525,21 @@ final readonly class OzonFulfillment
             if ($products === []) {
                 throw new OzonException('Ozon не вернул товары выданного отправления.');
             }
-            $marked = [];
-            foreach ($catalog as $product) {
-                if ($product['marked']) {
-                    foreach ([$product['sku'], ...array_values($product['skus'] ?? [])] as $sku) {
-                        $marked[$sku] = true;
-                    }
-                }
-            }
-            $expectedMarked = array_intersect_key($products, $marked);
-            if ($expectedMarked !== []) {
-                [$issued, $unissued] = $posting['schema'] === 'FBS'
-                    ? $delivery->fbsExemplars($number, $returns[$number] ?? [], $refusedIds[$number] ?? [], $payload['fbsRefusals'][$number]['ids'] ?? [])
-                    : $delivery->receivedExemplars($number);
-                foreach ($expectedMarked as $sku => $qty) {
-                    $codes = $issued[$sku] ?? [];
-                    if (in_array(null, $codes, true) || count($codes) > $qty
-                        || count($codes) + ($unissued[$sku] ?? 0) !== $qty) {
-                        throw new OzonException('Ozon пока не подтвердил маркировку всех экземпляров.');
-                    }
-                    // Marks are per instance and reflect partial handover, unlike the posting quantity.
-                    $products[$sku] = count($codes);
-                    $marks[$sku] = [...($marks[$sku] ?? []), ...$codes];
-                }
-            }
-            foreach ($returns[$number] ?? [] as $sku => $quantity) {
-                if (isset($expectedMarked[$sku])) {
-                    continue;
-                }
-                if (($products[$sku] ?? 0) < $quantity) {
-                    throw new OzonException('Не удалось сверить состав частичного невыкупа Ozon.');
-                }
-                $products[$sku] -= $quantity;
+            [$issued, $unissued] = $posting['schema'] === 'FBS'
+                ? $delivery->fbsExemplars($number, $returns[$number] ?? [], $refusedIds[$number] ?? [], $payload['fbsRefusals'][$number]['ids'] ?? [])
+                : $delivery->receivedExemplars($number);
+            if (array_diff_key($issued + $unissued + ($returns[$number] ?? []), $products)) {
+                throw new OzonException('Ozon вернул экземпляры другого товара.');
             }
             foreach ($products as $sku => $qty) {
-                $delivered[$sku] = ($delivered[$sku] ?? 0) + $qty;
+                // One entry per confirmed issued exemplar, including a null for a unit without a mark.
+                $codes = $issued[$sku] ?? [];
+                $refused = $unissued[$sku] ?? 0;
+                if (count($codes) + $refused !== $qty || ($returns[$number][$sku] ?? 0) > $refused) {
+                    throw new OzonException('Ozon пока не подтвердил состав выдачи.');
+                }
+                $delivered[$sku] = ($delivered[$sku] ?? 0) + count($codes);
+                $marks[$sku] = [...($marks[$sku] ?? []), ...$codes];
             }
         }
         $items = [];
@@ -572,7 +552,7 @@ final readonly class OzonFulfillment
                 array_push($codes, ...($marks[$sku] ?? []));
                 unset($delivered[$sku]);
             }
-            if ($qty > (int)$item['quantity'] || ($product['marked'] && count(array_unique($codes)) !== $qty)) {
+            if ($qty > (int)$item['quantity']) {
                 throw new OzonException('Не удалось сверить состав выданного заказа Ozon.');
             }
             $items[(int)$item['id']] = ['quantity' => $qty, 'remaining' => (int)$item['quantity'] - $qty, 'marks' => $codes];

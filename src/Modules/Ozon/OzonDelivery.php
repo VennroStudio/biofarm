@@ -254,7 +254,11 @@ final readonly class OzonDelivery
         }
         $issued = $unissued = $seen = [];
         foreach (['issued_exemplars', 'non_issued_exemplars'] as $key) {
-            foreach ($reply[$key] ?? [] as $unit) {
+            $units = $reply[$key] ?? [];
+            if (!is_array($units) || !array_is_list($units)) {
+                throw new OzonException('Ozon вернул некорректный список экземпляров.');
+            }
+            foreach ($units as $unit) {
                 $sku = OzonProduct::positiveId($unit['sku'] ?? null);
                 $id = OzonProduct::positiveId($unit['exemplar_id'] ?? null);
                 if ($sku === null || $id === null || isset($seen[$id]) || ($unit['posting_number'] ?? '') !== $posting) {
@@ -302,7 +306,10 @@ final readonly class OzonDelivery
                     $unissued[$sku] = ($unissued[$sku] ?? 0) + 1;
                 } else {
                     $mark = $unit['mandatory_mark'] ?? null;
-                    $issued[$sku][] = is_string($mark) && trim($mark) !== '' ? $mark : null;
+                    if ($mark !== null && (!is_string($mark) || ($mark !== '' && trim($mark) === ''))) {
+                        throw new OzonException('Ozon вернул некорректный код экземпляра FBS.');
+                    }
+                    $issued[$sku][] = $mark === null || $mark === '' ? null : $mark;
                 }
             }
             if (($unissued[$sku] ?? 0) !== ($returned[$sku] ?? 0)) {

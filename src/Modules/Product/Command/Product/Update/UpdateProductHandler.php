@@ -122,9 +122,10 @@ final readonly class UpdateProductHandler
                 certificateIds: $command->certificateIds,
                 faqIds: $command->faqIds,
             );
-            if ($command->legalStatus !== null) {
-                $product->setRegulatoryInformation($command->legalStatus, $command->officialPurpose, $command->regulatoryEvidence);
-            }
+            $product->setRegulatoryInformation(
+                $command->updateOfficialPurpose ? $command->officialPurpose : $product->officialPurpose,
+                $command->updateRegulatoryEvidence ? $command->regulatoryEvidence : $product->regulatoryEvidence,
+            );
 
             $this->flusher->flush();
             if ($link !== null) {

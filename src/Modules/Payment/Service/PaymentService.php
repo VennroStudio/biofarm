@@ -711,21 +711,22 @@ final readonly class PaymentService
             if ($quantity > count($available)) {
                 throw new DomainExceptionModule('payment', 'Указано больше экземпляров, чем доступно для возврата.', 35, status: 422);
             }
-            if ($available[0]['mark'] === null) {
-                $result[$id] = array_slice($available, 0, $quantity);
-                continue;
-            }
             $submitted = $item['markCodes'] ?? [];
             if ($submitted === [] && count($available) === $quantity) {
                 $result[$id] = $available;
                 continue;
             }
-            $codes = is_array($submitted) && count(array_filter($submitted, 'is_string')) === count($submitted)
-                ? array_unique(array_map(YooKassaGateway::base64Mark(...), $submitted)) : [];
+            if (!is_array($submitted) || count(array_filter($submitted, 'is_string')) !== count($submitted)) {
+                throw new DomainExceptionModule('payment', 'Проверьте коды возвращаемых экземпляров.', 35, status: 422);
+            }
+            $codes = array_map(YooKassaGateway::base64Mark(...), $submitted);
             $selected = array_values(array_filter($available, static fn (array $unit): bool => in_array($unit['mark'], $codes, true)));
-            if (count($selected) !== $quantity || count($codes) !== $quantity) {
+            $withoutMark = array_values(array_filter($available, static fn (array $unit): bool => $unit['mark'] === null));
+            $needed = $quantity - count($codes);
+            if (count($selected) !== count($codes) || $needed < 0 || count($withoutMark) < $needed) {
                 throw new DomainExceptionModule('payment', 'Укажите коды маркировки именно возвращаемых экземпляров.', 35, status: 422);
             }
+            array_push($selected, ...array_slice($withoutMark, 0, $needed));
             $result[$id] = $selected;
         }
         return $result;

@@ -50,7 +50,7 @@ final readonly class CatalogPackagingUpdate
                     foreach ($family['variants'] as $variant) {
                         $existing=$variant['existing_id']!==null;
                         $row=$base ?? $this->emptyProduct($family,$now);
-                        unset($row['id']);
+                        unset($row['id'], $row['legal_status']);
                         if (!$existing) {
                             $row['created_at']=$now;$row['published_at']=null;
                             $row['sku']=null;$row['gtin']=null;$row['wb_link']=null;$row['ozon_link']=null;
@@ -162,7 +162,7 @@ final readonly class CatalogPackagingUpdate
 
     private function emptyProduct(array $family,string $now): array
     {
-        return ['name'=>$family['name'],'category_id'=>$family['unit']==='капсул' ? '4' : '2','price'=>0,'image'=>'','weight'=>'','description'=>'','short_description'=>null,'images'=>'[]','features'=>'[]','created_at'=>$now,'updated_at'=>$now,'deleted_at'=>null,'h1'=>$family['name'],'seo_title'=>null,'seo_description'=>null,'image_alt'=>null,'sku'=>null,'gtin'=>null,'wb_link'=>null,'ozon_link'=>null,'badge'=>null,'availability'=>'in_stock','is_active'=>0,'published_at'=>null,'legal_status'=>'unknown'];
+        return ['name'=>$family['name'],'category_id'=>$family['unit']==='капсул' ? '4' : '2','price'=>0,'image'=>'','weight'=>'','description'=>'','short_description'=>null,'images'=>'[]','features'=>'[]','created_at'=>$now,'updated_at'=>$now,'deleted_at'=>null,'h1'=>$family['name'],'seo_title'=>null,'seo_description'=>null,'image_alt'=>null,'sku'=>null,'gtin'=>null,'wb_link'=>null,'ozon_link'=>null,'badge'=>null,'availability'=>'in_stock','is_active'=>0,'published_at'=>null];
     }
 
     private function copyRelations(int $source,int $target,array $family,array $variant): void

@@ -44,6 +44,8 @@ final readonly class UpdateProductAction implements RequestHandlerInterface
             $payload['categoryId'] = $payload['category'];
         }
 
+        $payload['updateOfficialPurpose'] = array_key_exists('officialPurpose', $payload);
+        $payload['updateRegulatoryEvidence'] = array_key_exists('regulatoryEvidence', $payload);
         $payload['updateProductGroup'] = array_key_exists('productGroupId', $payload);
         $payload['currentUserId'] = $identity->id;
         $payload['currentUserRole'] = $identity->role->value;

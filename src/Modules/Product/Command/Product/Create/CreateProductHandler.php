@@ -86,9 +86,7 @@ final readonly class CreateProductHandler
             availability: $command->availability,
         );
 
-        if ($command->legalStatus !== null) {
-            $product->setRegulatoryInformation($command->legalStatus, $command->officialPurpose, $command->regulatoryEvidence);
-        }
+        $product->setRegulatoryInformation($command->officialPurpose, $command->regulatoryEvidence);
 
         $link = $this->ozonLink->resolve($command->ozonSku);
         $this->connection->beginTransaction();

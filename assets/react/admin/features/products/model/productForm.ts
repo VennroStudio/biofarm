@@ -33,7 +33,6 @@ export type ProductForm = ProductOzonSkus & {
   shelf_life: string;
   storage_conditions: string;
   bad_disclaimer: string;
-  legal_status: string;
   official_purpose: string;
   regulatory_evidence: string;
   active_components_text: string;
@@ -76,7 +75,6 @@ export const emptyProductForm: ProductForm = {
   shelf_life: '',
   storage_conditions: '',
   bad_disclaimer: '',
-  legal_status: 'unknown',
   official_purpose: '',
   regulatory_evidence: '',
   active_components_text: '',
@@ -123,7 +121,6 @@ export function productFormFromProduct(product: Product): ProductForm {
     shelf_life: product.shelf_life ?? '',
     storage_conditions: product.storage_conditions ?? '',
     bad_disclaimer: product.bad_disclaimer ?? '',
-    legal_status: product.legal_status ?? 'unknown',
     official_purpose: product.official_purpose ?? '',
     regulatory_evidence: product.regulatory_evidence ?? '',
     active_components_text: product.active_components_text ?? '',
@@ -181,7 +178,6 @@ export function productPayloadFromForm(form: ProductForm) {
     shelfLife: form.shelf_life || null,
     storageConditions: form.storage_conditions || null,
     badDisclaimer: form.bad_disclaimer || null,
-    legalStatus: form.legal_status,
     officialPurpose: form.official_purpose || null,
     regulatoryEvidence: form.regulatory_evidence || null,
     activeComponentsText: form.active_components_text || null,

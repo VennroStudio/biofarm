@@ -63,7 +63,7 @@ $db->transactional(function () use ($db, $manifest, $marker, $protected): void {
         $db->delete('product_attribute_values', ['attribute_value_id' => $id]);
         $db->update('attribute_values', ['deleted_at' => $now, 'is_indexable' => 0, 'updated_at' => $now], ['id' => $id]);
     }
-    foreach ($manifest['products'] as $product) { $id=$product['id']; unset($product['id'],$product['name']); $db->update('products', $product + ['updated_at' => $now], ['id' => $id]); }
+    foreach ($manifest['products'] as $product) { $id=$product['id']; unset($product['id'],$product['name'],$product['legal_status']); $db->update('products', $product + ['updated_at' => $now], ['id' => $id]); }
     foreach ($manifest['blog'] as $article) { $id=$article['id']; unset($article['id']); $db->update('blog_posts', $article + ['updated_at' => $now], ['id' => $id]); }
     foreach ($manifest['hideReviews'] as $id) $db->update('reviews', ['is_approved' => 0, 'updated_at' => $now], ['id' => $id]);
     foreach ($manifest['hideCertificates'] as $id) $db->update('certificates', ['is_active' => 0, 'updated_at' => $now], ['id' => $id]);
