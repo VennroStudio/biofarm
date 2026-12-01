@@ -102,6 +102,9 @@ class Product
     #[ORM\Column(name: 'active_components_text', type: Types::TEXT, nullable: true)]
     private(set) ?string $activeComponentsText;
 
+    #[ORM\Column(name: 'legal_status', type: Types::STRING, length: 20, options: ['default' => 'unknown'])]
+    private(set) string $legalStatus = 'unknown';
+
     #[ORM\Column(name: 'official_purpose', type: Types::TEXT, nullable: true)]
     private(set) ?string $officialPurpose = null;
 
@@ -282,6 +285,11 @@ class Product
             availability: $availability,
             publishedAt: $publishedAt,
         );
+    }
+
+    public function setLegalStatus(string $status): void
+    {
+        $this->legalStatus = $status;
     }
 
     public function setRegulatoryInformation(?string $purpose, ?string $evidence): void

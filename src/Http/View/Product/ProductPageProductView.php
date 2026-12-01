@@ -42,7 +42,7 @@ final readonly class ProductPageProductView
         public ?string $country,
         public ?string $shelfLife,
         public ?string $storageConditions,
-        public ?string $badDisclaimer,
+        public bool $isDietarySupplement,
         public ?string $activeComponentsText,
         public array $features,
         public ?string $wbLink,

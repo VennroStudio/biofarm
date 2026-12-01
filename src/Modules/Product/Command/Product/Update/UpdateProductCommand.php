@@ -75,5 +75,7 @@ final readonly class UpdateProductCommand
         public bool $updateRegulatoryEvidence = false,
         #[Assert\Regex(pattern: '/^[1-9][0-9]{0,18}$/D', message: 'Укажите числовой SKU Ozon.')]
         public ?string $ozonSku = null,
+        #[Assert\Choice(choices: ['unknown', 'bad', 'food', 'other'])]
+        public ?string $legalStatus = null,
     ) {}
 }

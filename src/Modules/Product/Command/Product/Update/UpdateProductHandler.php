@@ -122,6 +122,9 @@ final readonly class UpdateProductHandler
                 certificateIds: $command->certificateIds,
                 faqIds: $command->faqIds,
             );
+            if ($command->legalStatus !== null) {
+                $product->setLegalStatus($command->legalStatus);
+            }
             $product->setRegulatoryInformation(
                 $command->updateOfficialPurpose ? $command->officialPurpose : $product->officialPurpose,
                 $command->updateRegulatoryEvidence ? $command->regulatoryEvidence : $product->regulatoryEvidence,

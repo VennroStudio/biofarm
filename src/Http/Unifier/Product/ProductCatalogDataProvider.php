@@ -208,7 +208,7 @@ final readonly class ProductCatalogDataProvider
                 'country',
                 'shelf_life',
                 'storage_conditions',
-                'bad_disclaimer',
+                'legal_status',
                 'active_components_text',
             ]),
             'p.features',
@@ -218,7 +218,7 @@ final readonly class ProductCatalogDataProvider
             'c.slug AS category_slug',
         ];
 
-        /** @var array{id: int|string, slug: string, name: string, category_id: string, price: int|string, old_price: int|string|null, image: string, images: list<string>|string|null, badge: string|null, weight: string, description: string, short_description: string|null, ingredients: string|null, usage_text: string|null, contraindications: string|null, country: string|null, shelf_life: string|null, storage_conditions: string|null, bad_disclaimer: string|null, active_components_text: string|null, features: list<string>|string|null, wb_link: string|null, ozon_link: string|null, category_name: string|null}|false $row */
+        /** @var array{id: int|string, slug: string, name: string, category_id: string, price: int|string, old_price: int|string|null, image: string, images: list<string>|string|null, badge: string|null, weight: string, description: string, short_description: string|null, ingredients: string|null, usage_text: string|null, contraindications: string|null, country: string|null, shelf_life: string|null, storage_conditions: string|null, legal_status: string|null, active_components_text: string|null, features: list<string>|string|null, wb_link: string|null, ozon_link: string|null, category_name: string|null}|false $row */
         $row = $this->connection->createQueryBuilder()
             ->select(...$select)
             ->from('products', 'p')
@@ -622,7 +622,7 @@ final readonly class ProductCatalogDataProvider
     }
 
     /**
-     * @param array{id: int|string, slug: string, name: string, category_id: string, price: int|string, old_price: int|string|null, image: string, images: list<string>|string|null, badge: string|null, weight: string, description: string, short_description: string|null, ingredients: string|null, usage_text: string|null, contraindications: string|null, country: string|null, shelf_life: string|null, storage_conditions: string|null, bad_disclaimer: string|null, active_components_text: string|null, features: list<string>|string|null, wb_link: string|null, ozon_link: string|null, category_name: string|null} $row
+     * @param array{id: int|string, slug: string, name: string, category_id: string, price: int|string, old_price: int|string|null, image: string, images: list<string>|string|null, badge: string|null, weight: string, description: string, short_description: string|null, ingredients: string|null, usage_text: string|null, contraindications: string|null, country: string|null, shelf_life: string|null, storage_conditions: string|null, legal_status: string|null, active_components_text: string|null, features: list<string>|string|null, wb_link: string|null, ozon_link: string|null, category_name: string|null} $row
      */
     private function mapPageProduct(array $row): ProductPageProductView
     {
@@ -673,7 +673,7 @@ final readonly class ProductCatalogDataProvider
             country: $row['country'] !== null && trim((string)$row['country']) !== '' ? (string)$row['country'] : null,
             shelfLife: $row['shelf_life'] !== null && trim((string)$row['shelf_life']) !== '' ? (string)$row['shelf_life'] : null,
             storageConditions: $row['storage_conditions'] !== null && trim((string)$row['storage_conditions']) !== '' ? (string)$row['storage_conditions'] : null,
-            badDisclaimer: $row['bad_disclaimer'] !== null && trim((string)$row['bad_disclaimer']) !== '' ? (string)$row['bad_disclaimer'] : null,
+            isDietarySupplement: ($row['legal_status'] ?? null) === 'bad',
             activeComponentsText: $row['active_components_text'] !== null && trim((string)$row['active_components_text']) !== '' ? (string)$row['active_components_text'] : null,
             features: $this->jsonList($row['features']),
             wbLink: $row['wb_link'] !== null && trim((string)$row['wb_link']) !== '' ? (string)$row['wb_link'] : null,

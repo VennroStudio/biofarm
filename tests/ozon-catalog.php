@@ -339,6 +339,18 @@ $manual = ['slug' => 'manual-ozon', 'name' => 'Ручная карточка', '
 $call('POST', '/v1/products/create', 422, $admin, ['ozonSku' => '9999'] + $manual);
 $call('POST', '/v1/products/create', 201, $admin, ['ozonSku' => '1904'] + $manual);
 $manualId = (int)$db->fetchOne('SELECT id FROM products WHERE slug=?', ['manual-ozon']);
+$notice = 'БАД. Не является лекарственным средством.';
+$detailPage = static fn (): string => (string)$call('GET', '/product/manual-ozon', 200)->getBody();
+check(!str_contains($detailPage(), $notice), 'Food products have no supplement notice');
+$call('PATCH', "/v1/products/update/$manualId", 200, $admin, ['legalStatus' => 'bad', 'badDisclaimer' => $notice] + $manual);
+check(substr_count($detailPage(), $notice) === 1, 'A supplement displays one standard notice, even with legacy disclaimer text');
+check(!str_contains((string)$call('GET', '/catalog', 200)->getBody(), $notice), 'No supplement notice is added to catalog cards');
+$withoutStatus = $manual;
+unset($withoutStatus['legalStatus']);
+$call('PATCH', "/v1/products/update/$manualId", 200, $admin, $withoutStatus);
+check(str_contains($detailPage(), $notice), 'Editing without a status preserves the notice');
+$call('PATCH', "/v1/products/update/$manualId", 200, $admin, ['legalStatus' => 'unknown', 'badDisclaimer' => $notice] + $manual);
+check(!str_contains($detailPage(), $notice), 'Switching off supplement status hides the notice even when legacy text exists');
 $skusPath = "/admin/api/products/$manualId/ozon-skus";
 $call('GET', $skusPath, 401);
 $call('GET', '/admin/api/products/99999999/ozon-skus', 404, $admin);

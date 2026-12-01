@@ -1,4 +1,4 @@
-{% set hasProductDetails = product.officialPurpose or product.ingredients or product.activeComponentsText or product.usageText or product.contraindications or product.country or product.shelfLife or product.storageConditions or product.badDisclaimer %}
+{% set hasProductDetails = product.officialPurpose or product.ingredients or product.activeComponentsText or product.usageText or product.contraindications or product.country or product.shelfLife or product.storageConditions %}
 <div class="pt-24 md:pt-28">
     <div class="container mx-auto px-5 md:px-8 lg:px-12">
         <nav class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:text-sm" aria-label="Хлебные крошки">
@@ -29,6 +29,9 @@
                         {% if product.weight %}<span class="rounded-full bg-secondary px-3 py-1.5 font-medium text-primary">{{ product.weight }}</span>{% endif %}
                         {% if product.sku %}<span class="text-muted-foreground">Артикул: {{ product.sku }}</span>{% endif %}
                     </div>
+                {% endif %}
+                {% if product.isDietarySupplement %}
+                    <p class="mt-4 text-sm text-muted-foreground">БАД. Не является лекарственным средством.</p>
                 {% endif %}
                 {% if product.shortDescription %}
                     <p class="mt-5 text-base leading-relaxed text-muted-foreground 2xl:text-lg">{{ product.shortDescription }}</p>
@@ -165,7 +168,6 @@
                                 </div>
                             {% endif %}
                         </dl>
-                        {% if product.badDisclaimer %}<div class="mt-7 rounded-xl border border-primary/15 bg-background px-4 py-4 text-xs leading-relaxed text-muted-foreground">{{ product.badDisclaimer|e|nl2br }}</div>{% endif %}
                     </section>
                 {% endif %}
             </div>

@@ -173,6 +173,14 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
               {text('name', 'Название *')}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div data-field="category_id"><Field label="Категория *"><select className={inputClass} value={form.category_id} onChange={event => update('category_id', event.target.value)}><option value="">Выберите категорию</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></Field></div>
+                <Field label="Статус товара">
+                  <select className={inputClass} value={form.legal_status} onChange={event => update('legal_status', event.target.value)}>
+                    <option value="unknown">Не указан</option>
+                    <option value="bad">БАД</option>
+                    <option value="food">Пищевая продукция</option>
+                    <option value="other">Другой</option>
+                  </select>
+                </Field>
               </div>
             </Group>
             <Group title="SKU">
@@ -215,7 +223,6 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
               {area('official_purpose', 'Официальное назначение', 'Область применения из документа на этот товар')}
               {area('regulatory_evidence', 'Основание и результат проверки (только для администратора)', 'Номер СГР, маркировка, источник и дата сверки; нерешённые расхождения')}
             </Group>
-            <Group title="Предупреждение о БАД">{area('bad_disclaimer', 'Текст предупреждения')}</Group>
           </>}
           {activeTab === 'photos' && <div data-field="images" className="space-y-4">
             <p className="text-sm text-[#5f7580]">Выберите главное фото для каталога. Стрелками меняйте порядок фотографий в галерее.</p>
