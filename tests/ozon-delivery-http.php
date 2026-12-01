@@ -426,10 +426,25 @@ try {
     $fulfillment->process($fbsId);
     check($payments->settlementReceipt($fbsId)['status'] === 'succeeded', 'FBS-only handover issues a marked receipt');
 
-    $fbsRefusal = true;
     $fbsPartial = $newOrder(['ozonQuote' => $fbsQuote['fingerprint']]);
     $pay($fbsPartial);
+    // Ozon lists the cancelled unit before the corresponding PartialReturn becomes visible.
+    $partial = true;
     $beforeReceipts = count($providerReceipts);
+    $beforeRefunds = $refundCalls;
+    for ($i = 0; $i < 2; ++$i) {
+        $fulfillment->process($fbsPartial);
+        check($db->fetchOne('SELECT status FROM ozon_delivery_orders WHERE order_id=?', [$fbsPartial]) === 'submitted'
+            && !$db->fetchOne('SELECT COUNT(*) FROM ozon_delivered_postings WHERE order_id=?', [$fbsPartial])
+            && $payments->settlementReceipt($fbsPartial)['status'] === 'not_required' && $refundCalls === $beforeRefunds,
+            'FBS handover must wait for delayed details of the cancelled unit');
+    }
+    $partial = false;
+    $fulfillment->process($fbsPartial);
+    check(!$db->fetchOne('SELECT COUNT(*) FROM ozon_delivered_postings WHERE order_id=?', [$fbsPartial]),
+        'a temporarily missing cancelled posting must not release the receipt');
+    $partial = true;
+    $fbsRefusal = true;
     $fulfillment->process($fbsPartial);
     check($db->fetchOne('SELECT status FROM ozon_delivery_orders WHERE order_id=?', [$fbsPartial]) === 'submitted'
         && count($providerReceipts) === $beforeReceipts, 'ambiguous FBS refusal waits for exact exemplar IDs');
@@ -441,6 +456,18 @@ try {
     $fulfillment->process($fbsPartial);
     check($payments->settlementReceipt($fbsPartial)['status'] === 'succeeded'
         && end($providerReceipts)['items'][0]['mark_code_info']['gs_1m'] === base64_encode($nativeMarks[1]), 'partial FBS receipt uses only the issued mark');
+    $fulfillment->process($fbsPartial);
+    check(count($providerReceipts) === $beforeReceipts + 1 && count(end($providerReceipts)['items']) === 2
+        && $refundCalls === $beforeRefunds + 1 && end($providerRefunds)['amount']['value'] === '10.00',
+        'retry settles one issued unit plus delivery and refunds one refused unit exactly once');
+    $immediate = $newOrder(['ozonQuote' => $fbsQuote['fingerprint']]);
+    $pay($immediate);
+    $fulfillment->process($immediate);
+    $fulfillment->process($immediate);
+    check($payments->settlementReceipt($immediate)['status'] === 'succeeded'
+        && end($providerReceipts)['items'][0]['mark_code_info']['gs_1m'] === base64_encode($nativeMarks[1])
+        && $refundCalls === $beforeRefunds + 2, 'complete FBS refusal evidence settles without manual reconciliation');
+    $partial = false;
     $fbsRefusal = false;
     $db->update('ozon_catalog_products', ['stock' => 1000], ['product_id' => 1]);
     $splitCheckout = true;

@@ -260,6 +260,7 @@ final readonly class OzonFulfillment
         $postings = [];
         $received = [];
         $reported = [];
+        $unreceivedFbsProducts = [];
         $open = false;
         foreach ($raw as $posting) {
             if (($posting['order_number'] ?? '') !== $row['external_number'] || empty($posting['posting_number'])) {
@@ -275,8 +276,13 @@ final readonly class OzonFulfillment
             array_push($reported, ...($posting['products'] ?? []));
             if (self::received($posting)) {
                 $received[$number] = $posting;
-            } elseif (!in_array($status, ['cancelled','canceled'], true) && $substatus !== 'posting_canceled') {
-                $open = true;
+            } else {
+                if (!in_array($status, ['cancelled','canceled'], true) && $substatus !== 'posting_canceled') {
+                    $open = true;
+                }
+                if ($posting['schema'] === 'FBS') {
+                    array_push($unreceivedFbsProducts, ...($posting['products'] ?? []));
+                }
             }
         }
         if ($postings === []) {
@@ -290,13 +296,16 @@ final readonly class OzonFulfillment
         $known = array_column($previous, null, 'number');
         $this->update($id, ['postings' => json_encode(array_values($postings + $known), JSON_THROW_ON_ERROR), 'error' => null]);
 
-        if (isset($payload['shipments'])) {
-            $expected = [];
-            foreach ($payload['shipments'] as $part) {
-                foreach ($part['items'] as $sku => $qty) {
-                    $expected[$part['schema']][$sku] = ($expected[$part['schema']][$sku] ?? 0) + $qty;
-                }
+        $expected = [];
+        foreach ($payload['shipments'] ?? [] as $part) {
+            foreach ($part['items'] as $sku => $qty) {
+                $expected[$part['schema']][$sku] = ($expected[$part['schema']][$sku] ?? 0) + $qty;
             }
+        }
+        if (!isset($payload['shipments']) && $schema === 'FBS') {
+            $expected['FBS'] = $this->quantities($payload['items'], 'sku');
+        }
+        if ($expected !== []) {
             foreach ($received as $posting) {
                 foreach ($this->quantities($posting['products'] ?? [], 'sku') as $sku => $qty) {
                     $scheme = $posting['schema'];
@@ -309,9 +318,26 @@ final readonly class OzonFulfillment
         }
         $progress = $this->issuedUnits($id);
         $pendingHandover = null;
+        $fbsEvidence = [];
+        $fbsError = null;
+        try {
+            foreach (array_diff_key($known, $postings) as $missing) {
+                if (($missing['schema'] ?? '') === 'FBS') {
+                    throw new OzonException('Ozon вернул неполный список отправлений FBS.');
+                }
+            }
+            $fbsEvidence = $this->fbsRefusalEvidence($delivery, $row['external_number'], $received,
+                $this->quantities($unreceivedFbsProducts, 'sku'), $expected['FBS'] ?? []);
+        } catch (OzonException $exception) {
+            $fbsError = $exception;
+            $pendingHandover = $exception;
+        }
         foreach (array_diff_key($received, $progress) as $number => $posting) {
+            if ($posting['schema'] === 'FBS' && $fbsError !== null) {
+                continue;
+            }
             try {
-                $this->recordHandover($id, $number, $this->fiscalItems($delivery, $row, [$number => $posting]));
+                $this->recordHandover($id, $number, $this->fiscalItems($delivery, $row, [$number => $posting], $fbsEvidence[$number] ?? null));
             } catch (OzonException|DomainExceptionModule $exception) {
                 $pendingHandover ??= $exception;
             }
@@ -448,13 +474,50 @@ final readonly class OzonFulfillment
         return $result;
     }
 
-    private function fiscalItems(OzonDelivery $delivery, array $row, array $received): array
+    private function fbsRefusalEvidence(OzonDelivery $delivery, string $order, array $received, array $unreceived, array $remaining): array
+    {
+        // A refusal can appear as an extra cancelled posting while its original still lists all units.
+        $overlap = [];
+        foreach ($unreceived as $sku => $qty) {
+            $excess = $qty - ($remaining[$sku] ?? 0);
+            if ($excess > 0) {
+                $overlap[$sku] = $excess;
+            }
+        }
+        if (!$overlap) {
+            return [];
+        }
+        $evidence = [];
+        foreach ($received as $number => $posting) {
+            if ($posting['schema'] !== 'FBS') {
+                continue;
+            }
+            $ids = [];
+            $returns = $delivery->partialReturns($order, [$number], $ids);
+            $evidence[$number] = [$returns, $ids];
+            foreach ($returns[$number] ?? [] as $sku => $qty) {
+                if (isset($overlap[$sku])) {
+                    $overlap[$sku] -= $qty;
+                }
+            }
+        }
+        if (array_any($overlap, static fn (int $qty): bool => $qty > 0)) {
+            throw new OzonException('Ждём от Ozon сведения о невыкупленных товарах FBS.');
+        }
+        return $evidence;
+    }
+
+    private function fiscalItems(OzonDelivery $delivery, array $row, array $received, ?array $evidence = null): array
     {
         $orderId = $row['order_id'];
         $payload = json_decode($row['payload'], true, flags: JSON_THROW_ON_ERROR);
         $catalog = $payload['catalogItems'];
         $refusedIds = [];
-        $returns = $delivery->partialReturns($row['external_number'], array_keys($received), $refusedIds);
+        if ($evidence === null) {
+            $returns = $delivery->partialReturns($row['external_number'], array_keys($received), $refusedIds);
+        } else {
+            [$returns, $refusedIds] = $evidence;
+        }
         $delivered = [];
         $marks = [];
         foreach ($received as $number => $posting) {
