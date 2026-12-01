@@ -106,6 +106,9 @@ $ozon = static function (RequestInterface $request) use ($reply, $point, $sku, $
             check($in['client_phone'] === '79000000000', 'live checks the verified storefront phone');
             return $reply(['is_possible' => true]);
         case '/v2/delivery/checkout':
+            foreach ($in['items'] as $item) {
+                check(in_array((int)$item['sku'], [$sku, $sku + 100], true), 'All schemes quote the primary Ozon SKU');
+            }
             check($in['delivery_type'] === ['pick_up' => ['map_point_id' => $point]], 'pickup only');
             if ($unknownQuote) {
                 return $reply(['splits' => [['unavailable_reason' => 'UNKNOWN']]]);
@@ -279,7 +282,7 @@ try {
         'weight' => '', 'image' => '', 'description' => '', 'created_at' => $now,
     ]);
     $db->insert('ozon_catalog_products', ['ozon_id' => '1000123457', 'product_id' => 1,
-        'sku' => (string)$sku, 'fbo_sku' => (string)$sku, 'stock' => 1000, 'archived' => 0]);
+        'sku' => (string)$sku, 'fbo_sku' => (string)($sku + 1), 'stock' => 1000, 'archived' => 0]);
     $db->insert('ozon_catalog_state', ['id' => 1]);
     $scopes = ['seller-api.product-read-only', 'seller-api.ozon-logistics', 'seller-api.posting-fbo', 'seller-api.returns', 'seller-api.posting-fbs'];
     $token = 'fixture.' . rtrim(strtr(base64_encode(json_encode(['sub' => '123', 'scope' => $scopes])), '+/', '-_'), '=') . '.unused';
@@ -330,6 +333,9 @@ try {
     $db->update('user_profiles', ['phone_verification_sandbox' => 1], ['user_id' => $user]);
     $call('POST', '/v1/ozon-delivery/quote', 422, $quoteInput, $buyer);
     $db->update('user_profiles', ['phone_verification_sandbox' => 0], ['user_id' => $user]);
+    $db->update('ozon_catalog_products', ['fbo_sku' => null], ['product_id' => 1]);
+    $call('POST', '/v1/ozon-delivery/quote', 200, $quoteInput, $buyer);
+    $db->update('ozon_catalog_products', ['fbo_sku' => $sku + 1], ['product_id' => 1]);
     $quote = $call('POST', '/v1/ozon-delivery/quote', 200, $quoteInput, $buyer);
     check($quote['deliveryCost'] === 30 && $quote['dates'] === [$date], 'actual calculated cost and date returned');
     $body = $qty + [
@@ -417,7 +423,7 @@ try {
     check(count(end($providerReceipts)['items']) === 2 && end($providerRefunds)['amount']['value'] === '10.00', 'only the issued item is fiscalized and one item is refunded');
     $partial = false;
 
-    $db->update('ozon_catalog_products', ['stock' => 0, 'fbs_sku' => (string)$sku, 'fbs_stock' => 2], ['product_id' => 1]);
+    $db->update('ozon_catalog_products', ['stock' => 0, 'fbs_sku' => (string)($sku + 2), 'fbs_stock' => 2], ['product_id' => 1]);
     $fbsQuote = $call('POST', '/v1/ozon-delivery/quote', 200, $quoteInput, $buyer);
     check(array_column($fbsQuote['shipments'], 'schema') === ['FBS'], 'FBS-only delivery');
     $fbsId = $newOrder(['ozonQuote' => $fbsQuote['fingerprint']]);

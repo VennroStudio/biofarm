@@ -373,3 +373,10 @@ export type BlogCategory = {
   sort_order: number;
   posts_count: number;
 };
+
+export type ProductOzonSkus = {
+  ozon_linked: boolean;
+  ozon_sku: string;
+  fbo_sku: string;
+  fbs_sku: string;
+};

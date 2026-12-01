@@ -64,12 +64,15 @@ export function AdminProducts() {
     setError(null);
     setLoadingSelection(true);
     try {
-      const selections = await materialsApi.selections('product', String(product.id));
+      const [selections, skus] = await Promise.all([
+        materialsApi.selections('product', String(product.id)),
+        productsApi.ozonSkus(product.id),
+      ]);
       if (requestId !== editRequest.current) return;
-      setForm({ ...productFormFromProduct(product), ...selections });
+      setForm({ ...productFormFromProduct(product), ...selections, ...skus });
       setDialogOpen(true);
     } catch (loadError) {
-      if (requestId === editRequest.current) setError(messageFromError(loadError, 'Не удалось загрузить связанные материалы. Повторите открытие.'));
+      if (requestId === editRequest.current) setError(messageFromError(loadError, 'Не удалось загрузить данные товара. Повторите открытие.'));
     } finally {
       if (requestId === editRequest.current) setLoadingSelection(false);
     }

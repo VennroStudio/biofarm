@@ -1,5 +1,5 @@
 import { listFromLines } from '../../../shared/lib';
-import type { Product, ProductImage } from '../../../types';
+import type { Product, ProductImage, ProductOzonSkus } from '../../../types';
 
 export type ProductImageForm = {
   path: string;
@@ -9,7 +9,7 @@ export type ProductImageForm = {
   is_main: boolean;
 };
 
-export type ProductForm = {
+export type ProductForm = ProductOzonSkus & {
   id?: number;
   name: string;
   slug: string;
@@ -50,7 +50,10 @@ export type ProductForm = {
   is_active: boolean;
 };
 
+const emptyOzonSkus: ProductOzonSkus = { ozon_linked: false, ozon_sku: '', fbo_sku: '', fbs_sku: '' };
+
 export const emptyProductForm: ProductForm = {
+  ...emptyOzonSkus,
   name: '',
   slug: '',
   h1: '',
@@ -95,6 +98,7 @@ export function productFormFromProduct(product: Product): ProductForm {
   const mainImage = imageItems.find((image) => image.is_main) ?? imageItems[0];
 
   return {
+    ...emptyOzonSkus,
     id: product.id,
     name: product.name,
     slug: product.slug,
@@ -163,6 +167,7 @@ export function productPayloadFromForm(form: ProductForm) {
     badge: form.badge || null,
     weight: form.weight,
     sku: form.sku || null,
+    ...(!form.ozon_linked && form.ozon_sku.trim() ? { ozonSku: form.ozon_sku.trim() } : {}),
     gtin: form.gtin || null,
     availability: form.availability || 'in_stock',
     shortDescription: form.short_description || null,
@@ -279,6 +284,9 @@ export type ProductFormIssue = { field: keyof ProductForm | 'images'; message: s
 
 export function productFormIssue(form: ProductForm): ProductFormIssue | null {
   if (!form.name.trim()) return { field: 'name', message: 'Укажите название товара.' };
+  if (!form.ozon_linked && form.ozon_sku.trim() && !/^[1-9][0-9]{0,18}$/.test(form.ozon_sku.trim())) {
+    return { field: 'ozon_sku', message: 'Укажите основной числовой SKU из карточки Ozon.' };
+  }
   if (!form.category_id) return { field: 'category_id', message: 'Выберите категорию.' };
   if (!Number.isSafeInteger(Number(form.price)) || Number(form.price) <= 0) return { field: 'price', message: 'Укажите цену в целых рублях, больше нуля.' };
   if (form.old_price && (!Number.isSafeInteger(Number(form.old_price)) || Number(form.old_price) < 0)) return { field: 'old_price', message: 'Укажите старую цену в целых рублях, не меньше нуля.' };

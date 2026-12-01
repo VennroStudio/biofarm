@@ -94,7 +94,7 @@ final readonly class OzonPickupCheckout
             }
             $skus = ['FBO' => (int)$product['fbo_sku'], 'FBS' => (int)$product['fbs_sku']];
             $qty = ($orderItems[$id]['quantity'] ?? 0) + $quantity;
-            $stocks[$id] = ['FBO' => $skus['FBO'] ? (int)$product['stock'] : 0,
+            $stocks[$id] = ['FBO' => (int)$product['stock'],
                 'FBS' => $fbsEnabled && $skus['FBS'] ? (int)$product['fbs_stock'] : 0];
             $holds = $this->db->fetchAllKeyValue('SELECT schema_name, SUM(quantity) FROM ozon_stock_reservations
                 WHERE product_id=? AND expires_at > UTC_TIMESTAMP() GROUP BY schema_name', [$id]);
@@ -107,7 +107,10 @@ final readonly class OzonPickupCheckout
             if ($product['legal_status'] === 'bad' && !$this->payments->markingConfigured()) {
                 throw new OzonException('Продажа маркируемого товара через Ozon временно недоступна.');
             }
-            $sku = (int)$product['sku'] ?: ($skus['FBO'] ?: $skus['FBS']);
+            $sku = (int)$product['sku'];
+            if ($sku <= 0) {
+                throw new OzonException('Основной SKU Ozon пока не получен для этого товара.');
+            }
             foreach (array_filter([$sku, ...array_values($skus)]) as $alias) {
                 if (isset($aliases[$alias]) && $aliases[$alias] !== $id) {
                     throw new OzonException('Неоднозначная привязка SKU к карточке.');
@@ -125,8 +128,7 @@ final readonly class OzonPickupCheckout
                 if ($schema !== 'MIX' && $stocks[$id][$schema] < $item['quantity']) {
                     continue 2;
                 }
-                $sku = $schema === 'MIX' ? $catalogItems[$id]['sku'] : $catalogItems[$id]['skus'][$schema];
-                $quoteItems[] = ['sku' => $sku, 'quantity' => $item['quantity']];
+                $quoteItems[] = ['sku' => $catalogItems[$id]['sku'], 'quantity' => $item['quantity']];
             }
             try {
                 $splits = $this->delivery->quote($phone, $destination, $quoteItems, $schema, $aliases);

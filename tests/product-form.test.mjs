@@ -31,3 +31,14 @@ test('saving another tab preserves rich HTML, stored GTIN and selected relations
   assert.equal('productGroupId' in payload, false);
   assert.equal('isMainInGroup' in payload, false);
 });
+
+test('only an unlinked card submits its primary Ozon SKU', () => {
+  const draft = { ...valid, sku: 'Лопух580', ozon_sku: ' 1783771789 ', fbo_sku: '123', fbs_sku: '456' };
+  const payload = exports.productPayloadFromForm(draft);
+  assert.equal(payload.sku, draft.sku);
+  assert.equal(payload.ozonSku, '1783771789');
+  assert.equal('fbo_sku' in payload || 'fbs_sku' in payload, false);
+  assert.equal('ozonSku' in exports.productPayloadFromForm({ ...draft, ozon_linked: true }), false);
+  assert.equal('ozonSku' in exports.productPayloadFromForm(valid), false);
+  assert.equal(exports.productFormIssue({ ...valid, ozon_sku: 'Лопух580' }).field, 'ozon_sku');
+});

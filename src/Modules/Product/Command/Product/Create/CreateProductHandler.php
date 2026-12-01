@@ -11,6 +11,7 @@ use App\Components\String\SlugGenerator;
 use App\Modules\Product\Entity\Product\Product;
 use App\Modules\Product\Entity\Product\ProductRepository;
 use App\Modules\Product\Entity\ProductCategory\ProductCategoryRepository;
+use App\Modules\Ozon\OzonProductLink;
 use App\Modules\Product\Permission\ProductPermission;
 use App\Modules\Product\Service\ProductContentSyncer;
 use App\Modules\Product\Service\ProductFacetSyncer;
@@ -34,6 +35,7 @@ final readonly class CreateProductHandler
         private Connection $connection,
         private Cacher $cacher,
         private FlusherInterface $flusher,
+        private OzonProductLink $ozonLink,
     ) {}
 
     /**
@@ -88,6 +90,7 @@ final readonly class CreateProductHandler
             $product->setRegulatoryInformation($command->legalStatus, $command->officialPurpose, $command->regulatoryEvidence);
         }
 
+        $link = $this->ozonLink->resolve($command->ozonSku);
         $this->connection->beginTransaction();
         try {
             $this->productRepository->add($product);
@@ -121,13 +124,16 @@ final readonly class CreateProductHandler
                 certificateIds: $command->certificateIds,
                 faqIds: $command->faqIds,
             );
-            $this->deleteCache();
+            if ($link !== null) {
+                $this->ozonLink->attach($product->id, $link);
+            }
             $this->connection->commit();
         } catch (Throwable $e) {
             $this->connection->rollBack();
             throw $e;
         }
 
+        $this->deleteCache();
         return $product->id;
     }
 

@@ -69,5 +69,7 @@ final readonly class CreateProductCommand
         public ?string $regulatoryEvidence = null,
         public bool $isActive = true,
         public ?bool $isMainInGroup = null,
+        #[Assert\Regex(pattern: '/^[1-9][0-9]{0,18}$/D', message: 'Укажите числовой SKU Ozon.')]
+        public ?string $ozonSku = null,
     ) {}
 }

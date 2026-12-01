@@ -33,6 +33,7 @@ use App\Http\Action\Admin\Page\DeletePageAction;
 use App\Http\Action\Admin\Page\GetPagesAction;
 use App\Http\Action\Admin\Page\GetPageTemplatesAction;
 use App\Http\Action\Admin\Page\UpdatePageAction;
+use App\Http\Action\Admin\Product\GetProductOzonSkusAction;
 use App\Http\Action\Admin\Product\SetProductAvailabilityAction;
 use App\Http\Action\Admin\ProductTaxonomy\DeleteAttributeAction;
 use App\Http\Action\Admin\ProductTaxonomy\DeleteAttributeValueAction;
@@ -72,6 +73,7 @@ return static function (App $app): void {
                 $group->get('/auth/me', AdminMeAction::class);
                 $group->get('/dashboard', GetDashboardAction::class);
                 $group->get('/products', \App\Http\Action\v1\Product\GetProductsAction::class)->setArgument('adminProducts', '1');
+                $group->get('/products/{id:[0-9]+}/ozon-skus', GetProductOzonSkusAction::class);
                 $group->patch('/products/{id:[0-9]+}/availability', SetProductAvailabilityAction::class);
 
                 $group->get('/settings', GetSettingsAction::class);

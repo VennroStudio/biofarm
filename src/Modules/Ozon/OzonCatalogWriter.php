@@ -117,6 +117,9 @@ final readonly class OzonCatalogWriter
         $fbs = array_sum(array_column($warehouses, 'free'));
         $fields = ['stock' => $stock, 'fbs_stock' => $fbs, 'fbs_sku' => array_values($warehouses)[0]['sku'] ?? null,
             'fbs_warehouses' => json_encode(array_values($warehouses), JSON_THROW_ON_ERROR), 'stock_checked_at' => $now];
+        if (($mainSku = OzonProduct::positiveId($detail['sku'] ?? null)) !== null) {
+            $fields['sku'] = $mainSku;
+        }
         foreach ([...($detail['stocks']['stocks'] ?? []), ...($detail['sources'] ?? [])] as $source) {
             if (($source['source'] ?? null) === 'fbo' && ($sku = OzonProduct::positiveId($source['sku'] ?? null)) !== null) {
                 $fields['fbo_sku'] = $sku;

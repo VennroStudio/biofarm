@@ -73,5 +73,7 @@ final readonly class UpdateProductCommand
         public bool $isActive = true,
         public ?bool $isMainInGroup = null,
         public bool $updateProductGroup = true,
+        #[Assert\Regex(pattern: '/^[1-9][0-9]{0,18}$/D', message: 'Укажите числовой SKU Ozon.')]
+        public ?string $ozonSku = null,
     ) {}
 }

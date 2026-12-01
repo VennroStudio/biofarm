@@ -18,6 +18,7 @@ import type {
   ProductGroup,
   ProductGroupDetails,
   ProductGroupMember,
+  ProductOzonSkus,
   PromoCode,
   Review,
   Settings,
@@ -82,6 +83,7 @@ export const integrationErrorsApi = {
 };
 
 export const productsApi = {
+  ozonSkus: (id: number) => request<ProductOzonSkus>(`/admin/api/products/${id}/ozon-skus`),
   async list(search = '') {
     const path = `/admin/api/products?includeInactive=true&perPage=100${search ? `&search=${encodeURIComponent(search)}` : ''}`;
     const first = await requestItems<Product>(path);

@@ -10,6 +10,7 @@ use App\Components\Flusher\FlusherInterface;
 use App\Components\String\SlugGenerator;
 use App\Modules\Product\Entity\Product\ProductRepository;
 use App\Modules\Product\Entity\ProductCategory\ProductCategoryRepository;
+use App\Modules\Ozon\OzonProductLink;
 use App\Modules\Product\Permission\ProductPermission;
 use App\Modules\Product\Service\ProductContentSyncer;
 use App\Modules\Product\Service\ProductFacetSyncer;
@@ -33,6 +34,7 @@ final readonly class UpdateProductHandler
         private Connection $connection,
         private Cacher $cacher,
         private FlusherInterface $flusher,
+        private OzonProductLink $ozonLink,
     ) {}
 
     /**
@@ -59,6 +61,7 @@ final readonly class UpdateProductHandler
             );
         }
 
+        $link = $this->ozonLink->resolve($command->ozonSku);
         $this->connection->beginTransaction();
         try {
             $product->edit(
@@ -115,18 +118,21 @@ final readonly class UpdateProductHandler
                 certificateIds: $command->certificateIds,
                 faqIds: $command->faqIds,
             );
-            $this->deleteCache();
             if ($command->legalStatus !== null) {
                 $product->setRegulatoryInformation($command->legalStatus, $command->officialPurpose, $command->regulatoryEvidence);
             }
 
             $this->flusher->flush();
+            if ($link !== null) {
+                $this->ozonLink->attach($product->id, $link);
+            }
             $this->connection->commit();
         } catch (Throwable $e) {
             $this->connection->rollBack();
             throw $e;
         }
 
+        $this->deleteCache();
         return $command->productId;
     }
 

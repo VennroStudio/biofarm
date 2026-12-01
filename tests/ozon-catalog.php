@@ -41,7 +41,7 @@ $container = require dirname(__DIR__) . '/config/container.php';
 $db = $container->get(Connection::class);
 createOzonTestTables($db, [
     'site_settings', 'categories', 'products', 'product_images', 'product_group_items', 'product_groups',
-    'ozon_catalog_products', 'ozon_catalog_groups', 'ozon_catalog_state', 'ozon_stock_queue',
+    'product_attribute_values', 'ozon_catalog_products', 'ozon_catalog_groups', 'ozon_catalog_state', 'ozon_stock_queue',
     'integration_credentials', 'integration_error_logs', 'users',
 ]);
 createStockTestSchema($db);
@@ -110,7 +110,9 @@ $handler = static function (RequestInterface $request) use (&$details, &$listing
                 $rows = array_map(static fn ($id) => ['product_id' => $id, 'archived' => $details[$id]['is_archived']], array_slice($listing, $offset, 1));
                 return ['result' => ['items' => $rows, 'total' => count($listing), 'last_id' => (string) ($offset + 1)]];
             })(),
-            '/v3/product/info/list' => ['items' => $failDetails ? [] : array_values(array_intersect_key($details, array_fill_keys($input['product_id'], true)))],
+            '/v3/product/info/list' => ['items' => $failDetails ? [] : (isset($input['sku'])
+                ? array_values(array_filter($details, static fn ($row) => in_array((string)$row['sku'], $input['sku'], true)))
+                : array_values(array_intersect_key($details, array_fill_keys($input['product_id'], true))))],
             '/v2/product/info/stocks-by-warehouse/fbs' => ['has_next' => false, 'products' => $missingWarehouse ? [] : array_values(array_map(
                 static fn (array $row): array => ['product_id' => $row['id'], 'offer_id' => $row['offer_id'], 'sku' => $row['sku'],
                     'warehouse_id' => 123, 'warehouse_name' => 'Склад', 'free_stock' => $row['stocks']['stocks'][1]['present']],
@@ -315,6 +317,31 @@ check($db->fetchOne('SELECT availability FROM products WHERE id = ?', [$localId]
 $call('GET', '/product/ozon-901', 200);
 
 $details[901]['is_archived'] = false;
+// Save through the same HTTP handlers as the admin editor.
+$details[904] = detail(904, 77, 3);
+$manual = ['slug' => 'manual-ozon', 'name' => 'Ручная карточка', 'categoryId' => 'kapsuly',
+    'price' => 321, 'sku' => 'MY-904', 'image' => '/uploads/manual.jpg', 'weight' => '1 шт.',
+    'description' => 'Описание магазина', 'legalStatus' => 'food'];
+$call('POST', '/v1/products/create', 422, $admin, ['ozonSku' => '9999'] + $manual);
+$call('POST', '/v1/products/create', 201, $admin, ['ozonSku' => '1904'] + $manual);
+$manualId = (int)$db->fetchOne('SELECT id FROM products WHERE slug=?', ['manual-ozon']);
+$skusPath = "/admin/api/products/$manualId/ozon-skus";
+$call('GET', $skusPath, 401);
+$call('GET', '/admin/api/products/99999999/ozon-skus', 404, $admin);
+$identifiers = $data($call('GET', $skusPath, 200, $admin));
+check($identifiers === ['ozon_linked' => true, 'ozon_sku' => '1904', 'fbo_sku' => '2904', 'fbs_sku' => '1904'], 'editor displays authoritative Ozon IDs');
+$call('POST', '/v1/products/create', 409, $admin, ['ozonSku' => '1904', 'slug' => 'manual-duplicate'] + $manual);
+check(!$db->fetchOne('SELECT id FROM products WHERE slug=?', ['manual-duplicate']), 'duplicate rolls back creation');
+$call('PATCH', "/v1/products/update/$manualId", 200, $admin, ['sku' => 'EDITED'] + $manual);
+check($data($call('GET', $skusPath, 200, $admin)) === $identifiers, 'editing storefront article preserves Ozon mapping');
+$call('POST', '/v1/products/create', 201, $admin, ['slug' => 'site-only'] + $manual);
+$siteOnlyId = (int)$db->fetchOne('SELECT id FROM products WHERE slug=?', ['site-only']);
+check(!$data($call('GET', "/admin/api/products/$siteOnlyId/ozon-skus", 200, $admin))['ozon_linked'], 'site-only product works');
+$details[905] = detail(905, 77, 0);
+$call('PATCH', "/v1/products/update/$siteOnlyId", 200, $admin, ['slug' => 'site-only', 'ozonSku' => '1905'] + $manual);
+check($db->fetchOne('SELECT availability FROM products WHERE id=?', [$siteOnlyId]) === 'out_of_stock', 'manual link applies warehouse stock');
+check((int)$db->fetchOne('SELECT price FROM products WHERE id=?', [$siteOnlyId]) === 321, 'link preserves storefront price');
+
 $details[901]['price'] = '1100.00';
 $failDetails = true;
 $call('POST', $hook, 200, body: $event);

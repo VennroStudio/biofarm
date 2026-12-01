@@ -6,6 +6,7 @@ import { Button, ErrorAlert, Field, inputClass, Modal, textareaClass } from '../
 import type { BlogPost, Category, ProductAttribute } from '../../../types';
 import { productFormIssue, setMainImage, type ProductForm, type ProductFormIssue, type ProductImageForm } from '../model/productForm';
 
+const skuInputClass = `${inputClass} read-only:bg-[#f5faf8]`;
 const RichTextEditor = lazy(() => import('../../../shared/ui/RichTextEditor'));
 const tabs = [
   { id: 'main', title: 'Основные', icon: Info },
@@ -172,13 +173,30 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
               {text('name', 'Название *')}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div data-field="category_id"><Field label="Категория *"><select className={inputClass} value={form.category_id} onChange={event => update('category_id', event.target.value)}><option value="">Выберите категорию</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></Field></div>
+                <Field label="Правовой статус"><select className={inputClass} value={form.legal_status} onChange={event => update('legal_status', event.target.value)}><option value="unknown">Не подтверждён</option><option value="bad">БАД</option><option value="food">Пищевая продукция</option><option value="other">Иной статус</option></select></Field>
               </div>
+            </Group>
+            <Group title="SKU">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {text('sku', 'Артикул на сайте')}
+                <div data-field="ozon_sku">
+                  <Field label="Основной SKU Ozon">
+                    <input className={skuInputClass} inputMode="numeric" value={form.ozon_sku} readOnly={form.ozon_linked}
+                      aria-describedby="product-ozon-sku-hint" aria-invalid={issue?.field === 'ozon_sku' || undefined}
+                      onChange={event => update('ozon_sku', event.target.value)} />
+                  </Field>
+                  <p id="product-ozon-sku-hint" className="mt-1 text-xs text-[#5f7580]">{form.ozon_linked ? 'Передаётся в Ozon при расчёте доставки.' : 'Для доставки через Ozon укажите SKU из карточки Ozon Seller.'}</p>
+                </div>
+                <Field label="SKU FBO · склад Ozon"><input className={skuInputClass} readOnly value={form.fbo_sku} placeholder="Нет данных" /></Field>
+                <Field label="SKU FBS · склад продавца"><input className={skuInputClass} readOnly value={form.fbs_sku} placeholder="Нет данных" /></Field>
+              </div>
+              <p className="text-xs text-[#5f7580]">Складские SKU заполняются из Ozon при синхронизации остатков.</p>
             </Group>
             <Group title="Цена и публикация">
               <div className="grid gap-4 sm:grid-cols-2">
                 {text('price', 'Цена, ₽ *', '', 'number')}{text('old_price', 'Старая цена, ₽', '', 'number')}
                 {text('weight', 'Вес/Объём *', 'Например, 130 г или 60 капсул')}
-                {text('sku', 'Артикул (SKU)', 'Внутренний артикул товара')}
+                {text('gtin', 'Штрихкод (GTIN)')}
                 <Field label="Наличие"><select className={inputClass} value={form.availability} onChange={event => update('availability', event.target.value)}><option value="in_stock">В наличии</option><option value="out_of_stock">Нет в наличии</option><option value="preorder">Предзаказ</option></select></Field>
                 {text('badge', 'Бейдж', 'Например, Хит')}
               </div>
@@ -195,7 +213,6 @@ export function ProductFormModal({ categories, attributes, blogPosts, form, open
             <Group title="Применение и противопоказания"><div className="grid gap-4 sm:grid-cols-2">{area('usage_text', 'Способ применения')}{area('contraindications', 'Противопоказания')}</div></Group>
             <Group title="Производство и хранение"><div className="grid gap-4 sm:grid-cols-2">{text('country', 'Страна производства')}{text('shelf_life', 'Срок годности')}</div>{area('storage_conditions', 'Условия хранения')}</Group>
             <Group title="Официальная информация">
-              <Field label="Правовой статус"><select className={inputClass} value={form.legal_status} onChange={event => update('legal_status', event.target.value)}><option value="unknown">Не подтверждён</option><option value="bad">БАД</option><option value="food">Пищевая продукция</option><option value="other">Иной статус</option></select></Field>
               {area('official_purpose', 'Официальное назначение', 'Область применения из документа на этот товар')}
               {area('regulatory_evidence', 'Основание и результат проверки (только для администратора)', 'Номер СГР, маркировка, источник и дата сверки; нерешённые расхождения')}
               <p className="text-xs text-[#5f7580]">Статус и назначение подтверждайте документом на конкретный товар. Тематический раздел не заменяет область применения.</p>
